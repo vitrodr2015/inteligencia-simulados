@@ -87,6 +87,28 @@ class AutorizacaoIntegracaoTest extends AbstractIntegrationTest {
 				return prova;
 			}
 
+			private String iniciarTentativa(RequestSpecification aluno, String provaId) {
+				return aluno.body("{\"provaId\":\"" + provaId + "\"}").post("/api/v1/tentativas").then().statusCode(201).extract()
+						.path("id");
+			}
+
+			@Override
+			public String tentativa(String materiaId) {
+				return iniciarTentativa(requisicaoComo(Papel.STUDENT), provaPublicada(materiaId));
+			}
+
+			@Override
+			public String tentativaAlheia(String materiaId) {
+				return iniciarTentativa(requisicaoCom(tokenDeAcesso(criarUsuarioNoBanco(Papel.STUDENT))), provaPublicada(materiaId));
+			}
+
+			@Override
+			public String provaComTentativa(String materiaId) {
+				String prova = provaPublicada(materiaId);
+				iniciarTentativa(requisicaoComo(Papel.STUDENT), prova);
+				return prova;
+			}
+
 			@Override
 			public String questaoPublicada(String materiaId) {
 				String prova = provaPublicada(materiaId);

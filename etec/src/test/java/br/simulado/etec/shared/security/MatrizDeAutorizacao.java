@@ -29,7 +29,7 @@ public final class MatrizDeAutorizacao {
 	/** Recursos criados (por um ADMIN) para cada execução de uma linha. */
 	public record Ctx(String materiaId, String subtopicoId, String materiaVaziaId, String provaId, String questaoId,
 			String provaCompletaId, String questaoPublicadaId, String questaoEmRevisaoId, String provaPublicadaId,
-			String idInexistente, String sufixo) {
+			String tentativaId, String tentativaAlheiaId, String provaComTentativaId, String idInexistente, String sufixo) {
 	}
 
 	/**
@@ -382,6 +382,45 @@ public final class MatrizDeAutorizacao {
 		}
 		linha("STUDENT não lê questão do admin (a leitura do aluno é outra rota)", "GET", null,
 				c -> "/api/v1/questoes/" + c.questaoId(), null, 401, 403, 403, 403);
+
+		// ----- tentativas (D192): SÓ do STUDENT, e só as próprias; o ADMIN e o GUARDIAN levam 403 -----
+		linha("iniciar tentativa em prova publicada", "POST", "/api/v1/tentativas", c -> "/api/v1/tentativas",
+				c -> json("provaId", c.provaPublicadaId()), 401, 403, 201, 403);
+		linha("iniciar tentativa em prova em rascunho", "POST", "/api/v1/tentativas", c -> "/api/v1/tentativas",
+				c -> json("provaId", c.provaId()), 401, 403, 400, 403);
+		linha("iniciar tentativa em prova inexistente", "POST", "/api/v1/tentativas", c -> "/api/v1/tentativas",
+				c -> json("provaId", c.idInexistente()), 401, 403, 400, 403);
+		linha("iniciar tentativa com corpo vazio", "POST", "/api/v1/tentativas", c -> "/api/v1/tentativas", c -> "{}", 401, 403,
+				400, 403);
+		linha("iniciar tentativa com id malformado", "POST", "/api/v1/tentativas", c -> "/api/v1/tentativas",
+				c -> json("provaId", "abc"), 401, 403, 400, 403);
+		linha("iniciar tentativa já em andamento", "POST", "/api/v1/tentativas", c -> "/api/v1/tentativas",
+				c -> json("provaId", c.provaComTentativaId()), 401, 403, 409, 403);
+		for (String metodo : new String[] { "GET", "HEAD" }) {
+			linha("tentativa própria por id", metodo, "/api/v1/tentativas/{id}", c -> "/api/v1/tentativas/" + c.tentativaId(), null,
+					401, 403, 200, 403);
+			linha("tentativa de outro aluno", metodo, "/api/v1/tentativas/{id}",
+					c -> "/api/v1/tentativas/" + c.tentativaAlheiaId(), null, 401, 403, 404, 403);
+			linha("tentativa inexistente", metodo, "/api/v1/tentativas/{id}", c -> "/api/v1/tentativas/" + c.idInexistente(), null,
+					401, 403, 404, 403);
+			linha("tentativa com id malformado", metodo, "/api/v1/tentativas/{id}", c -> "/api/v1/tentativas/abc", null, 401, 403,
+					400, 403);
+		}
+		// o histórico, a resposta, o finalizar e o resultado ainda não existem; PUT, PATCH e DELETE de tentativa nunca vão existir
+		linha("GET na coleção de tentativas (o histórico ainda não existe)", "GET", null, c -> "/api/v1/tentativas", null, 401, 403,
+				403, 403);
+		for (String metodo : new String[] { "PUT", "PATCH", "DELETE" }) {
+			linha(metodo + " em /tentativas/{id}", metodo, null, c -> "/api/v1/tentativas/" + c.idInexistente(),
+					metodo.equals("DELETE") ? null : c -> "{}", 401, 403, 403, 403);
+			linha(metodo + " na coleção de tentativas", metodo, null, c -> "/api/v1/tentativas",
+					metodo.equals("DELETE") ? null : c -> "{}", 401, 403, 403, 403);
+		}
+		linha("PUT de resposta (ainda não existe)", "PUT", null,
+				c -> "/api/v1/tentativas/" + c.idInexistente() + "/respostas/" + c.idInexistente(), c -> "{}", 401, 403, 403, 403);
+		linha("finalizar (ainda não existe)", "POST", null, c -> "/api/v1/tentativas/" + c.idInexistente() + "/finalizar", null, 401,
+				403, 403, 403);
+		linha("resultado (ainda não existe)", "GET", null, c -> "/api/v1/tentativas/" + c.idInexistente() + "/resultado", null, 401,
+				403, 403, 403);
 
 		// ----- sem regra = negado (D121): rota inexistente, método sem regra, actuator e /error -----
 		linha("GET em rota inexistente", "GET", null, c -> "/api/v1/nao-existe", null, 401, 403, 403, 403);

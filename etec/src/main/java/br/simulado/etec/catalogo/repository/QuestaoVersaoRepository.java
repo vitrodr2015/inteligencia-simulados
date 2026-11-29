@@ -68,6 +68,12 @@ public interface QuestaoVersaoRepository extends JpaRepository<QuestaoVersao, Lo
 	 * Segunda consulta: as versões dos ids da página com TUDO o que a saída usa (questão, prova, subtópico e alternativas) em uma
 	 * só instrução, sem N+1. A ordem da lista devolvida não é garantida: o service a reordena pelos ids.
 	 */
+	/** As versões PUBLICADAS das questões da prova, numa consulta só, na ordem do numero (o snapshot da tentativa, D194). */
+	@Query("select v from QuestaoVersao v join fetch v.questao q join fetch v.subtopico "
+			+ "left join fetch v.alternativas where q.prova = :prova "
+			+ "and v.status = br.simulado.etec.catalogo.model.StatusQuestao.PUBLICADA order by q.numero")
+	List<QuestaoVersao> buscarPublicadasDaProva(@Param("prova") Prova prova);
+
 	@Query("select v from QuestaoVersao v join fetch v.questao q join fetch q.prova join fetch v.subtopico "
 			+ "left join fetch v.alternativas where v.id in :ids")
 	List<QuestaoVersao> carregarCompletas(@Param("ids") Collection<Long> ids);

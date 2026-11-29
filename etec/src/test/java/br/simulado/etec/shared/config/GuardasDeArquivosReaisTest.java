@@ -119,6 +119,15 @@ class GuardasDeArquivosReaisTest {
 	}
 
 	@Test
+	void deve_ter_a_tolerancia_das_tentativas_em_3_segundos_dentro_da_faixa_no_yml_real_e_no_de_teste() {
+		for (Properties p : new Properties[] { yml(), ymlDe(RaizDoProjeto.resolver("src/test/resources/application.yml")) }) {
+			String tolerancia = p.getProperty("app.tentativas.tolerancia-segundos");
+			assertThat(tolerancia).as("a tolerância está escrita no arquivo, sem variável").matches("\\d{1,2}");
+			assertThat(Integer.parseInt(tolerancia)).isBetween(0, 30).isEqualTo(3);
+		}
+	}
+
+	@Test
 	void deve_ter_a_limpeza_das_sessoes_ligada_no_yml_real_e_desligada_no_de_teste() {
 		assertThat(yml().getProperty("app.sessoes.limpeza-ativa")).isEqualTo("true");
 		assertThat(ymlDe(RaizDoProjeto.resolver("src/test/resources/application.yml")).getProperty("app.sessoes.limpeza-ativa"))
