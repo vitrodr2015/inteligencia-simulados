@@ -103,6 +103,14 @@ public class SecurityConfig {
 	/** Importação em lote (fatia 3): uma rota, só POST, só ADMIN. */
 	static final String[] IMPORTACAO = { "/api/v1/admin/importacoes" };
 
+	/**
+	 * Tentativas (Sprint 3, D192): SÓ do STUDENT; o ADMIN e o GUARDIAN levam 403 (seção 2). De quem é a tentativa decide o
+	 * service, na consulta. Rota ou método de /tentativas sem regra continua negado (D121).
+	 */
+	static final String[] TENTATIVA_INICIO = { "/api/v1/tentativas" };
+
+	static final String[] TENTATIVA_LEITURA = { "/api/v1/tentativas/{id}" };
+
 	/** Documentação OpenAPI: só entra como pública quando está ligada (desenvolvimento e homologação, D34). */
 	static final String[] DOCUMENTACAO = { "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html",
 			"/swagger-ui/**" };
@@ -171,6 +179,9 @@ public class SecurityConfig {
 					regras.requestMatchers(HttpMethod.DELETE, EXCLUSAO).hasAuthority(Authorities.ROLE_ADMIN);
 					// ----- só ADMIN (importação em lote, fatia 3) -----
 					regras.requestMatchers(HttpMethod.POST, IMPORTACAO).hasAuthority(Authorities.ROLE_ADMIN);
+					// ----- só STUDENT (tentativas, D192) -----
+					regras.requestMatchers(HttpMethod.POST, TENTATIVA_INICIO).hasAuthority(Authorities.ROLE_STUDENT);
+					leitura(regras, TENTATIVA_LEITURA, url -> url.hasAuthority(Authorities.ROLE_STUDENT));
 					// D113: o resto de /actuator e /error = 401 para anônimo e 403 para autenticado, nunca 404.
 					regras.requestMatchers("/actuator/**", "/actuator", "/error", "/error/**").denyAll();
 					// D121: o que não tem regra é NEGADO (401 anônimo, 403 autenticado), inclusive rota inexistente.

@@ -12,7 +12,7 @@ import br.simulado.etec.usuarios.model.Papel;
 import io.restassured.response.Response;
 
 /** Ajudantes da publicação (D178, D182) e das versões (D181) contra MySQL real. A limpeza das provas é a da {@link AbstractEdicaoIntegrationTest}. */
-abstract class AbstractPublicacaoIntegrationTest extends AbstractEdicaoIntegrationTest {
+public abstract class AbstractPublicacaoIntegrationTest extends AbstractEdicaoIntegrationTest {
 
 	/** Os campos da prova na visão do aluno (D190), na ordem do contrato. Nada além disto pode sair. */
 	protected static final List<String> CAMPOS_DO_ALUNO = List.of("id", "titulo", "banca", "ano", "semestre", "duracaoMinutos",

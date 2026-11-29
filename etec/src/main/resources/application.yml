@@ -66,6 +66,9 @@ app:
   # "stub" libera, para STUDENT e ADMIN, só os recursos que ele conhece no programa ETEC; troque antes de cobrar.
   entitlements:
     politica: stub
+  tentativas:
+    # Quanto depois do prazoEm a tentativa ainda não está vencida (D5, D16, D198). De 0 a 30; o padrão é 3.
+    tolerancia-segundos: 3
   # Limpeza agendada dos refresh tokens vencidos há mais de 1 dia (Módulo 13B, D137).
   sessoes:
     limpeza-ativa: true

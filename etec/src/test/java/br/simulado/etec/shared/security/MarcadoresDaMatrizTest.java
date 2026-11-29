@@ -83,6 +83,24 @@ class MarcadoresDaMatrizTest {
 			return criar("provapublicada");
 		}
 
+		@Override
+		public String tentativa(String materiaId) {
+			assertThat(materiaId).startsWith("materia-");
+			return criar("tentativa");
+		}
+
+		@Override
+		public String tentativaAlheia(String materiaId) {
+			assertThat(materiaId).startsWith("materia-");
+			return criar("alheia");
+		}
+
+		@Override
+		public String provaComTentativa(String materiaId) {
+			assertThat(materiaId).startsWith("materia-");
+			return criar("comtentativa");
+		}
+
 		List<String> tipos() {
 			return criacoes.stream().map(id -> id.substring(0, id.indexOf('-'))).toList();
 		}
@@ -188,6 +206,14 @@ class MarcadoresDaMatrizTest {
 
 		assertThat(resolvido).contains("provapublicada-").doesNotContain("{");
 		assertThat(fabrica.tipos()).containsExactly("materia", "provapublicada");
+	}
+
+	@Test
+	void deve_criar_as_tentativas_como_recursos_proprios_e_diferentes_entre_si_so_com_a_materia() {
+		String resolvido = recursos.resolver("{tentativaId} {tentativaAlheiaId} {provaComTentativaId}");
+
+		assertThat(resolvido).contains("tentativa-", "alheia-", "comtentativa-").doesNotContain("{");
+		assertThat(fabrica.tipos()).containsExactly("materia", "tentativa", "alheia", "comtentativa");
 	}
 
 	// ----- falha rápida -----

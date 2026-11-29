@@ -74,5 +74,9 @@ public enum CodigoErro {
 	// Troca de senha (Módulo 13B, D139): a senha atual não confere
 	SENHA_ATUAL_INCORRETA,
 	// Entitlements (Tarefa 12, D141): o recurso não está no plano do usuário
-	ENTITLEMENT_NEGADO
+	ENTITLEMENT_NEGADO,
+	// Tentativa (Sprint 3; D195): inexistente, ou de outro aluno
+	TENTATIVA_NAO_ENCONTRADA,
+	// Tentativa (D4, D197): já há uma em andamento nessa prova; detalhes.tentativaId
+	TENTATIVA_EM_ANDAMENTO
 }

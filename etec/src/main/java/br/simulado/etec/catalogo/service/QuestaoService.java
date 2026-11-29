@@ -3,6 +3,7 @@ package br.simulado.etec.catalogo.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -519,6 +520,16 @@ public class QuestaoService {
 	private static ConflictException semRascunho() {
 		return new ConflictException(CodigoErro.QUESTAO_SEM_RASCUNHO,
 				"A questão não tem rascunho aberto. Crie uma nova versão para alterá-la.");
+	}
+
+	/** As versões publicadas das questões da prova, numa consulta só (o snapshot que a tentativa fixa, D194). */
+	public List<QuestaoVersao> versoesPublicadas(Prova prova) {
+		return versoes.buscarPublicadasDaProva(prova);
+	}
+
+	/** Versões completas (questão e alternativas) pelas chaves internas, em qualquer status: o snapshot de uma tentativa. */
+	public List<QuestaoVersao> carregarVersoes(Collection<Long> ids) {
+		return ids.isEmpty() ? List.of() : versoes.carregarCompletas(ids);
 	}
 
 	/**

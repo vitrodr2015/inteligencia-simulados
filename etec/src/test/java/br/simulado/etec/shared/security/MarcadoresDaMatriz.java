@@ -40,6 +40,12 @@ final class MarcadoresDaMatriz {
 
 	static final String PROVA_PUBLICADA = "{provaPublicadaId}";
 
+	static final String TENTATIVA = "{tentativaId}";
+
+	static final String TENTATIVA_ALHEIA = "{tentativaAlheiaId}";
+
+	static final String PROVA_COM_TENTATIVA = "{provaComTentativaId}";
+
 	/** Qualquer {@code {nome}}. Um objeto JSON não casa: depois da chave vêm aspas ou a chave que fecha. */
 	private static final Pattern MARCADOR = Pattern.compile("\\{[A-Za-z][A-Za-z0-9_]*\\}");
 
@@ -70,6 +76,15 @@ final class MarcadoresDaMatriz {
 		/** Uma prova PUBLICADA própria. */
 		String provaPublicada(String materiaId);
 
+		/** Uma tentativa EM ANDAMENTO do aluno que a matriz usa como STUDENT, numa prova publicada própria. */
+		String tentativa(String materiaId);
+
+		/** Uma tentativa de OUTRO aluno, numa prova publicada própria. */
+		String tentativaAlheia(String materiaId);
+
+		/** Uma prova publicada própria em que o aluno da matriz já tem uma tentativa em andamento. */
+		String provaComTentativa(String materiaId);
+
 	}
 
 	private final Fabrica fabrica;
@@ -83,7 +98,7 @@ final class MarcadoresDaMatriz {
 	/** O contexto que as linhas recebem: os recursos são marcadores; o id inexistente e o sufixo são valores de verdade. */
 	static Ctx contexto(String idInexistente, String sufixo) {
 		return new Ctx(MATERIA, SUBTOPICO, MATERIA_VAZIA, PROVA, QUESTAO, PROVA_COMPLETA, QUESTAO_PUBLICADA, QUESTAO_EM_REVISAO,
-				PROVA_PUBLICADA, idInexistente, sufixo);
+				PROVA_PUBLICADA, TENTATIVA, TENTATIVA_ALHEIA, PROVA_COM_TENTATIVA, idInexistente, sufixo);
 	}
 
 	/** Troca os marcadores do texto pelos ids, criando o que faltar; {@code null} continua {@code null} (linha sem corpo). */
@@ -93,7 +108,7 @@ final class MarcadoresDaMatriz {
 		}
 		String resolvido = texto;
 		for (String marcador : new String[] { MATERIA, SUBTOPICO, MATERIA_VAZIA, PROVA, QUESTAO, PROVA_COMPLETA, QUESTAO_PUBLICADA,
-				QUESTAO_EM_REVISAO, PROVA_PUBLICADA }) {
+				QUESTAO_EM_REVISAO, PROVA_PUBLICADA, TENTATIVA, TENTATIVA_ALHEIA, PROVA_COM_TENTATIVA }) {
 			if (resolvido.contains(marcador)) {
 				resolvido = resolvido.replace(marcador, valor(marcador));
 			}
@@ -126,6 +141,9 @@ final class MarcadoresDaMatriz {
 			case QUESTAO_PUBLICADA -> fabrica.questaoPublicada(valor(MATERIA));
 			case QUESTAO_EM_REVISAO -> fabrica.questaoEmRevisao(valor(MATERIA));
 			case PROVA_PUBLICADA -> fabrica.provaPublicada(valor(MATERIA));
+			case TENTATIVA -> fabrica.tentativa(valor(MATERIA));
+			case TENTATIVA_ALHEIA -> fabrica.tentativaAlheia(valor(MATERIA));
+			case PROVA_COM_TENTATIVA -> fabrica.provaComTentativa(valor(MATERIA));
 			default -> throw new IllegalStateException("Marcador não resolvido na linha da matriz: " + marcador + ".");
 		};
 		if (novo == null || novo.isBlank()) {

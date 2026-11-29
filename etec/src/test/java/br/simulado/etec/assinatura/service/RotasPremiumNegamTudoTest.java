@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,11 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import br.simulado.etec.assinatura.model.Decisao;
 import br.simulado.etec.assinatura.model.MotivoDaNegacao;
+import br.simulado.etec.catalogo.model.ProgramaDeProva;
+import br.simulado.etec.catalogo.model.Prova;
+import br.simulado.etec.catalogo.repository.ProgramaRepository;
+import br.simulado.etec.catalogo.repository.ProvaRepository;
+import br.simulado.etec.shared.programa.Programa;
 import br.simulado.etec.shared.security.ComPrincipal;
 import br.simulado.etec.usuarios.model.Papel;
 
@@ -58,6 +65,21 @@ class RotasPremiumNegamTudoTest {
 	@Autowired
 	private RequestMappingHandlerMapping mapeamentos;
 
+	@Autowired
+	private ProvaRepository provas;
+
+	@Autowired
+	private ProgramaRepository programas;
+
+	/** Uma prova publicada no H2 deste contexto (aqui não há Flyway, então a ETEC também é garantida pelo teste). */
+	private String provaPublicada() {
+		ProgramaDeProva etec = programas.findByCodigo("ETEC")
+				.orElseGet(() -> programas.save(new ProgramaDeProva(Programa.ETEC, "ETEC")));
+		Prova prova = new Prova(etec, "Prova das rotas premium", null, null, null, 180, 1, null);
+		prova.publicar(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+		return provas.save(prova).getPublicId().toString();
+	}
+
 	static List<RotasPremium.Rota> rotas() {
 		return RotasPremium.TODAS;
 	}
@@ -67,7 +89,7 @@ class RotasPremiumNegamTudoTest {
 	void deve_dar_403_entitlement_negado_em_toda_rota_premium_registrada_com_a_politica_que_nega_tudo(RotasPremium.Rota rota)
 			throws Exception {
 		mockMvc.perform(request(HttpMethod.valueOf(rota.metodo()), rota.caminho()).contentType(MediaType.APPLICATION_JSON)
-				.content(rota.corpo()))
+				.content(rota.corpo().replace(RotasPremium.PROVA_PUBLICADA, provaPublicada())))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.codigo").value("ENTITLEMENT_NEGADO"))
 				.andExpect(jsonPath("$.mensagem").value("Este recurso não está disponível no seu plano."))

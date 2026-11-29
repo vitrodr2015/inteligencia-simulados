@@ -214,7 +214,7 @@ Plano aprovado em 2026-11-24 (respostas às dúvidas H1 a H11). Marcação: ✅ 
 - **Infra de teste:** `comoRoot` subiu para a `AbstractEdicaoIntegrationTest` (gatilho temporário para falha no meio); a matriz ganhou o marcador `{provaPublicadaId}`.
 - **Fechamento da Sprint 2:** falta o smoke do Postman contra a aplicação local, com relatório em `etec/docs/`, e a leitura do aluno (D154), que vai na Sprint 3.
 
-Reservada (aprovada, NÃO implementada): ⏳ D147 (`ScoringStrategy` com uma implementação, a da ETEC, e a configuração da prova em dados, ambas na fatia da Tentativa, para não nascer código sem chamador). D145 (tipo da questão interno, só `MULTIPLA_ESCOLHA`) e D146 (item 4) foram implementados na fatia 2b-i; D152, D153, D155 e D156 viraram decisões na 2b-i.
+D147 (`ScoringStrategy` com uma implementação, a da ETEC, e a configuração da prova em dados, ambas na fatia da Tentativa, para não nascer código sem chamador), que estava reservada, foi implementada na Sprint 3, fatia 2 (com a D198). D145 (tipo da questão interno, só `MULTIPLA_ESCOLHA`) e D146 (item 4) foram implementados na fatia 2b-i; D152, D153, D155 e D156 viraram decisões na 2b-i.
 
 Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Questão + Importação + leitura do admin; (3) edição (PUT, versões, gabarito em lote, publicar, apagar); (4) leitura do aluno junto da Tentativa, com o DTO sem gabarito (D75) e a `ScoringStrategy`.
 
@@ -231,7 +231,17 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Decisão de produto D188:** questões de autoria própria na fase 1; sem campo de origem.
 - **Escopo:** reusa o `EscopoDeLeitura` (`veRascunhos`, `validarFiltroDeStatus`). A restrição do aluno entra na consulta, antes da paginação.
 - **GUARDIAN em duas camadas:** a `SecurityConfig` e o `EscopoDeLeitura.de`.
-- **Respostas Q4 a Q21 e Q23 do plano da Sprint 3:** ainda não recebidas; necessárias antes da fatia de iniciar a tentativa.
+- **Respostas Q1 a Q23 do plano da Sprint 3:** recebidas e gravadas em `etec/docs/sprint3-respostas-aprovadas.md`.
+
+### Sprint 3, fatia 2 (iniciar a tentativa, snapshot e leitura), branch `feature/s5-2-iniciar-tentativa`
+
+- ✅ **Implementado (D192 a D199; D147):** `POST /tentativas` e `GET /tentativas/{id}`, só STUDENT; V12, V13 e V14; expiração ao ler e ao iniciar; `ScoringStrategy` da ETEC; `app.tentativas.tolerancia-segundos`.
+- **Concorrência:** quem impede duas abertas é o índice único `uk_tentativa_aberta` (coluna gerada). Nem a prova nem o usuário são travados. Na expiração, a primeira leitura da transação é a tentativa com `FOR UPDATE`, e o estado é conferido de novo sob a trava.
+- **Armadilha:** como a violação do índice do evento é tratada como "já expirada", tirar a trava não aparece numa corrida simples. Quem pega é o teste em que outra transação finaliza a tentativa enquanto o GET espera (sem a trava, ele grava EXPIRADA por cima).
+- **O GET escreve:** os métodos do serviço são `Propagation.NEVER`, e a expiração é uma transação de escrita própria, confirmada antes do resto do pedido.
+- **PENDÊNCIA DA FATIA 3:** teste de integração da contagem de acertos com respostas salvas (hoje só em teste de unidade; sem a tabela de respostas a nota é sempre 0). Ligar as respostas ao método `EncerramentoDeTentativa` (hoje ele pontua uma lista vazia).
+- **PENDÊNCIA DA FATIA 3:** registrar na seção 11 do contrato a limitação da Q12 contra quem encerra (sem folga extra no job).
+- **Domínios:** `tentativas` não usa repositório de outro domínio: pede ao `ProvaService` a prova publicada e ao `QuestaoService` as versões.
 
 ## Pendências
 

@@ -62,6 +62,8 @@ app:
       janela: 1m
   entitlements:
     politica: stub
+  tentativas:
+    tolerancia-segundos: 3
   # A limpeza agendada dos refresh tokens fica DESLIGADA nos testes (o teste chama o método direto, com o relógio de teste).
   sessoes:
     limpeza-ativa: false

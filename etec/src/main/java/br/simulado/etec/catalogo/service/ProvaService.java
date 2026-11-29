@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -71,6 +72,11 @@ public class ProvaService {
 		this.questoes = questoes;
 		this.servicoDeQuestoes = servicoDeQuestoes;
 		this.relogio = relogio;
+	}
+
+	/** A prova PUBLICADA com esse id; vazio para a inexistente e para o rascunho, indistintamente (D14). */
+	public Optional<Prova> buscarPublicada(UUID id) {
+		return repositorio.findByPublicId(id).filter(prova -> prova.getStatus() == StatusProva.PUBLICADA);
 	}
 
 	/**
