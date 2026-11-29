@@ -33,6 +33,8 @@ abstract class AbstractTentativaIntegrationTest extends AbstractPublicacaoIntegr
 		for (String prova : provas) {
 			for (Long id : jdbc.queryForList("SELECT id FROM prova WHERE public_id = UUID_TO_BIN(?)", Long.class, prova)) {
 				jdbc.update("DELETE e FROM tentativa_evento e JOIN tentativa t ON t.id = e.tentativa_id WHERE t.prova_id = ?", id);
+				jdbc.update("DELETE r FROM resposta r JOIN tentativa_questao q ON q.id = r.tentativa_questao_id "
+						+ "JOIN tentativa t ON t.id = q.tentativa_id WHERE t.prova_id = ?", id);
 				jdbc.update("DELETE q FROM tentativa_questao q JOIN tentativa t ON t.id = q.tentativa_id WHERE t.prova_id = ?", id);
 				jdbc.update("DELETE FROM tentativa WHERE prova_id = ?", id);
 				jdbc.update("DELETE a FROM alternativa a JOIN questao_versao v ON v.id = a.questao_versao_id "

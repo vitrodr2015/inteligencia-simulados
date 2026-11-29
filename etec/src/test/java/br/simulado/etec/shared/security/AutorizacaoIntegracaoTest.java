@@ -72,7 +72,7 @@ class AutorizacaoIntegracaoTest extends AbstractIntegrationTest {
 				String prova = criar("/api/v1/admin/provas",
 						"{\"titulo\":\"Prova completa " + sufixo + "\",\"duracaoMinutos\":180,\"quantidadeQuestoes\":1}");
 				String subtopico = criar("/api/v1/subtopicos",
-						"{\"materiaId\":\"" + materiaId + "\",\"nome\":\"Subtópico da prova completa " + sufixo + "\"}");
+						"{\"materiaId\":\"" + materiaId + "\",\"nome\":\"" + nomeUnico("Subtópico da prova completa") + "\"}");
 				criar("/api/v1/admin/provas/" + prova + "/questoes",
 						"{\"numero\":1,\"subtopicoId\":\"" + subtopico + "\",\"enunciado\":\"Enunciado\",\"gabarito\":\"A\","
 								+ "\"alternativas\":[{\"letra\":\"A\",\"texto\":\"a\"},{\"letra\":\"B\",\"texto\":\"b\"},"
@@ -107,6 +107,22 @@ class AutorizacaoIntegracaoTest extends AbstractIntegrationTest {
 				String prova = provaPublicada(materiaId);
 				iniciarTentativa(requisicaoComo(Papel.STUDENT), prova);
 				return prova;
+			}
+
+			@Override
+			public String questaoDaTentativa(String tentativaId) {
+				return jdbc.queryForObject("SELECT BIN_TO_UUID(q.public_id) FROM tentativa t "
+						+ "JOIN tentativa_questao tq ON tq.tentativa_id = t.id JOIN questao_versao v ON v.id = tq.questao_versao_id "
+						+ "JOIN questao q ON q.id = v.questao_id WHERE t.public_id = UUID_TO_BIN(?) AND tq.ordem = 1", String.class,
+						tentativaId);
+			}
+
+			@Override
+			public String tentativaVencida(String materiaId) {
+				String tentativa = tentativa(materiaId);
+				jdbc.update("UPDATE tentativa SET iniciada_em = TIMESTAMPADD(MINUTE, -181, iniciada_em), "
+						+ "prazo_em = TIMESTAMPADD(MINUTE, -181, prazo_em) WHERE public_id = UUID_TO_BIN(?)", tentativa);
+				return tentativa;
 			}
 
 			@Override

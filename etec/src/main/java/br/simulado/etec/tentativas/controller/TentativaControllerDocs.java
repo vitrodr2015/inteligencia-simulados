@@ -6,6 +6,8 @@ import org.springframework.http.ResponseEntity;
 
 import br.simulado.etec.shared.exception.ErrorResponse;
 import br.simulado.etec.shared.security.UsuarioAutenticado;
+import br.simulado.etec.tentativas.dto.RespostaDaTentativaResponse;
+import br.simulado.etec.tentativas.dto.RespostaRequest;
 import br.simulado.etec.tentativas.dto.TentativaRequest;
 import br.simulado.etec.tentativas.dto.TentativaResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,5 +43,19 @@ public interface TentativaControllerDocs {
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	ResponseEntity<TentativaResponse> buscar(@Parameter(description = "Id público da tentativa (UUID).") UUID id,
 			@Parameter(hidden = true) UsuarioAutenticado quem);
+
+	@Operation(summary = "Salva a resposta de uma questão (só STUDENT)",
+			description = "Idempotente: vale a última, e reenviar a mesma não grava nada. Vale o instante em que o pedido chegou: até o prazo mais a tolerância a resposta é aceita. Depois disso a tentativa é expirada, a expiração fica gravada e a resposta é 409. A saída não diz se a alternativa está certa.")
+	@ApiResponse(responseCode = "200", description = "A resposta salva.",
+			content = @Content(schema = @Schema(implementation = RespostaDaTentativaResponse.class)))
+	@ApiResponse(responseCode = "400", description = "Id malformado; corpo ilegível ou de tipo errado; alternativa omitida ou fora de A a E; tempoGastoMs negativo. O tempo acima da duração da prova é conferido depois do 404 e do 409.",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "TENTATIVA_NAO_ENCONTRADA (inclusive a de outro aluno) ou QUESTAO_NAO_ENCONTRADA (não é uma questão desta tentativa).",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "TENTATIVA_ENCERRADA, com detalhes.motivo FINALIZADA ou EXPIRADA.",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	ResponseEntity<RespostaDaTentativaResponse> responder(@Parameter(description = "Id público da tentativa (UUID).") UUID id,
+			@Parameter(description = "Id público da questão (UUID), como em questoes[].questaoId.") UUID questaoId,
+			RespostaRequest dados, @Parameter(hidden = true) UsuarioAutenticado quem);
 
 }

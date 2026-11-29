@@ -78,5 +78,7 @@ public enum CodigoErro {
 	// Tentativa (Sprint 3; D195): inexistente, ou de outro aluno
 	TENTATIVA_NAO_ENCONTRADA,
 	// Tentativa (D4, D197): já há uma em andamento nessa prova; detalhes.tentativaId
-	TENTATIVA_EM_ANDAMENTO
+	TENTATIVA_EM_ANDAMENTO,
+	// Salvar resposta (D202): finalizada, expirada ou com o prazo vencido além da tolerância; detalhes.motivo
+	TENTATIVA_ENCERRADA
 }

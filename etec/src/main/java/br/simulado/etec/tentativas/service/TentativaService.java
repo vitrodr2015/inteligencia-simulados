@@ -35,10 +35,13 @@ import br.simulado.etec.shared.exception.InvalidRequestException;
 import br.simulado.etec.shared.exception.ResourceNotFoundException;
 import br.simulado.etec.shared.persistencia.Restricoes;
 import br.simulado.etec.shared.security.UsuarioAutenticado;
+import br.simulado.etec.tentativas.model.Resposta;
+import br.simulado.etec.tentativas.model.StatusTentativa;
 import br.simulado.etec.tentativas.model.Tentativa;
 import br.simulado.etec.tentativas.model.TentativaEvento;
 import br.simulado.etec.tentativas.model.TentativaQuestao;
 import br.simulado.etec.tentativas.model.TipoDeEvento;
+import br.simulado.etec.tentativas.repository.RespostaRepository;
 import br.simulado.etec.tentativas.repository.TentativaEventoRepository;
 import br.simulado.etec.tentativas.repository.TentativaQuestaoRepository;
 import br.simulado.etec.tentativas.repository.TentativaRepository;
@@ -46,7 +49,7 @@ import br.simulado.etec.usuarios.model.Usuario;
 import br.simulado.etec.usuarios.service.UsuarioService;
 
 /**
- * Regras da tentativa (contrato, seção 6): iniciar, com o snapshot, e ler. O cronômetro é do servidor: o relógio é lido UMA vez,
+ * Regras da tentativa (contrato, seção 6): iniciar, com o snapshot, ler e salvar respostas. O cronômetro é do servidor: o relógio é lido UMA vez,
  * na chegada do pedido e antes de qualquer espera por trava, e esse instante decide tudo no pedido.
  *
  * <p>Transações explícitas, e nenhum método aceita a transação de quem chama (Propagation.NEVER), porque cada etapa precisa ser
@@ -68,6 +71,8 @@ public class TentativaService {
 
 	private final TentativaEventoRepository eventos;
 
+	private final RespostaRepository respostas;
+
 	private final EncerramentoDeTentativa encerramento;
 
 	private final RegraDeTempo tempo;
@@ -87,12 +92,13 @@ public class TentativaService {
 	private final TransactionTemplate leitura;
 
 	public TentativaService(TentativaRepository tentativas, TentativaQuestaoRepository snapshot,
-			TentativaEventoRepository eventos, EncerramentoDeTentativa encerramento, RegraDeTempo tempo, ProvaService provas,
+			TentativaEventoRepository eventos, RespostaRepository respostas, EncerramentoDeTentativa encerramento, RegraDeTempo tempo, ProvaService provas,
 			QuestaoService questoes, UsuarioService usuarios, EntitlementsService entitlements, Clock relogio,
 			PlatformTransactionManager gerenteDeTransacao) {
 		this.tentativas = tentativas;
 		this.snapshot = snapshot;
 		this.eventos = eventos;
+		this.respostas = respostas;
 		this.encerramento = encerramento;
 		this.tempo = tempo;
 		this.provas = provas;
@@ -155,6 +161,79 @@ public class TentativaService {
 	}
 
 	/**
+	 * Salva a resposta de uma questão (D201 a D203). O relógio é lido primeiro, antes de qualquer espera: é o instante de CHEGADA
+	 * que decide a tolerância (Q12). Tudo acontece numa transação com a tentativa travada. Na vencida, essa transação EXPIRA a
+	 * tentativa e termina normalmente, devolvendo o estado; o 409 só é lançado DEPOIS do commit, senão o rollback desfaria a
+	 * expiração.
+	 */
+	@Transactional(propagation = Propagation.NEVER)
+	public RespostaSalva responder(UsuarioAutenticado quem, UUID tentativaId, UUID questaoId, String alternativa,
+			Long tempoGastoMs) {
+		Instant agora = agora();
+		long usuarioId = idDoUsuario(quem);
+		Salvamento resultado;
+		try {
+			resultado = escrita.execute(estado -> salvar(usuarioId, tentativaId, questaoId, alternativa, tempoGastoMs, agora));
+		}
+		catch (DataIntegrityViolationException ex) {
+			if (!Restricoes.ehUnicidade(ex, TentativaEvento.UK_TIPO)) {
+				throw ex;
+			}
+			LOG.warn("A tentativa {} já tinha o evento de expiração.", tentativaId);
+			throw encerrada(StatusTentativa.EXPIRADA);
+		}
+		if (resultado.encerradaComo() != null) {
+			throw encerrada(resultado.encerradaComo());
+		}
+		return resultado.salva();
+	}
+
+	/** Ordem (D201): a tentativa (404) → a questão no snapshot (404) → encerrada ou vencida (409) → teto do tempo (400) → grava. */
+	private Salvamento salvar(long usuarioId, UUID tentativaId, UUID questaoId, String alternativa, Long tempoGastoMs,
+			Instant agora) {
+		// PRIMEIRA leitura da transação.
+		Tentativa travada = tentativas.buscarDoDonoComTrava(tentativaId, usuarioId)
+				.orElseThrow(TentativaService::naoEncontrada);
+		TentativaQuestao linha = snapshot.buscarDaQuestao(travada, questaoId)
+				.orElseThrow(() -> new ResourceNotFoundException(CodigoErro.QUESTAO_NAO_ENCONTRADA, "Questão não encontrada."));
+		if (!travada.emAndamento()) {
+			return new Salvamento(travada.getStatus(), null);
+		}
+		if (tempo.vencida(travada, agora)) {
+			encerramento.expirar(travada, agora);
+			return new Salvamento(travada.getStatus(), null);
+		}
+		exigirTempoAteADuracao(travada, tempoGastoMs);
+
+		// O gabarito é o da versão do SNAPSHOT, não o da publicada de hoje (Q15).
+		QuestaoVersao versao = questoes.carregarVersoes(List.of(linha.getVersao().getId())).get(0);
+		boolean acertou = alternativa != null && alternativa.equals(versao.getGabarito());
+		Resposta resposta = respostas.findByQuestao(linha).map(salva -> {
+			salva.registrar(alternativa, acertou, tempoGastoMs, agora);
+			return salva;
+		}).orElseGet(() -> respostas.save(new Resposta(linha, alternativa, acertou, tempoGastoMs, agora)));
+		return new Salvamento(null, new RespostaSalva(questaoId, resposta.getAlternativa(), resposta.getTempoGastoMs()));
+	}
+
+	/** O teto depende da prova, e por isso vem depois do 404 e do 409 (Q10). */
+	private static void exigirTempoAteADuracao(Tentativa tentativa, Long tempoGastoMs) {
+		long teto = Duration.ofMinutes(tentativa.getProva().getDuracaoMinutos()).toMillis();
+		if (tempoGastoMs != null && tempoGastoMs > teto) {
+			throw InvalidRequestException.campoInvalido("tempoGastoMs",
+					"O tempo gasto não pode passar da duração da prova (" + teto + " ms).");
+		}
+	}
+
+	private static ConflictException encerrada(StatusTentativa motivo) {
+		return new ConflictException(CodigoErro.TENTATIVA_ENCERRADA, "A tentativa já está encerrada.",
+				Map.of("motivo", motivo.name()));
+	}
+
+	/** O que a transação de salvar decidiu: ou a tentativa está encerrada (com o motivo), ou a resposta foi salva. */
+	private record Salvamento(StatusTentativa encerradaComo, RespostaSalva salva) {
+	}
+
+	/**
 	 * Expira numa transação de escrita própria. Quem chega depois espera a trava, confere o estado de novo e não faz nada. Se, mesmo
 	 * assim, o índice único do evento recusar um segundo "expirada", é porque ela já expirou: não é erro.
 	 */
@@ -210,9 +289,15 @@ public class TentativaService {
 			Map<Long, QuestaoVersao> versoes = questoes
 					.carregarVersoes(linhas.stream().map(linha -> linha.getVersao().getId()).toList()).stream()
 					.collect(Collectors.toMap(QuestaoVersao::getId, Function.identity()));
+			Map<Long, UUID> questaoDaLinha = linhas.stream().collect(Collectors.toMap(TentativaQuestao::getId,
+					linha -> versoes.get(linha.getVersao().getId()).getQuestao().getPublicId()));
+			List<RespostaSalva> salvas = respostas.buscarDaTentativa(tentativa).stream()
+					.map(resposta -> new RespostaSalva(questaoDaLinha.get(resposta.getQuestao().getId()),
+							resposta.getAlternativa(), resposta.getTempoGastoMs()))
+					.toList();
 			return new TentativaDetalhe(tentativa, linhas.stream()
 					.map(linha -> new TentativaDetalhe.QuestaoNaOrdem(linha.getOrdem(), versoes.get(linha.getVersao().getId())))
-					.toList(), tempo.segundosRestantes(tentativa, agora));
+					.toList(), salvas, tempo.segundosRestantes(tentativa, agora));
 		});
 	}
 

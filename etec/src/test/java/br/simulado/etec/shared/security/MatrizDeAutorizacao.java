@@ -29,7 +29,8 @@ public final class MatrizDeAutorizacao {
 	/** Recursos criados (por um ADMIN) para cada execução de uma linha. */
 	public record Ctx(String materiaId, String subtopicoId, String materiaVaziaId, String provaId, String questaoId,
 			String provaCompletaId, String questaoPublicadaId, String questaoEmRevisaoId, String provaPublicadaId,
-			String tentativaId, String tentativaAlheiaId, String provaComTentativaId, String idInexistente, String sufixo) {
+			String tentativaId, String tentativaAlheiaId, String provaComTentativaId, String questaoDaTentativaId,
+			String questaoDaAlheiaId, String tentativaVencidaId, String questaoDaVencidaId, String idInexistente, String sufixo) {
 	}
 
 	/**
@@ -72,6 +73,15 @@ public final class MatrizDeAutorizacao {
 				+ "\",\"enunciado\":\"Enunciado do lote " + c.sufixo() + "\",\"alternativas\":[{\"letra\":\"A\",\"texto\":\"a\"},"
 				+ "{\"letra\":\"B\",\"texto\":\"b\"},{\"letra\":\"C\",\"texto\":\"c\"},{\"letra\":\"D\",\"texto\":\"d\"},"
 				+ "{\"letra\":\"E\",\"texto\":\"e\"}]}]}";
+	}
+
+	private static final String ROTA_DA_RESPOSTA = "/api/v1/tentativas/{id}/respostas/{questaoId}";
+
+	/** Linha do PUT de resposta com corpo válido: só o STUDENT passa da autorização. */
+	private static void resposta(String nome, Function<Ctx, String> tentativa, Function<Ctx, String> questao, int student) {
+		linha(nome, "PUT", ROTA_DA_RESPOSTA,
+				c -> "/api/v1/tentativas/" + tentativa.apply(c) + "/respostas/" + questao.apply(c), c -> "{\"alternativa\":\"A\"}",
+				401, 403, student, 403);
 	}
 
 	private static String edicaoDeProva(Ctx c) {
@@ -406,7 +416,7 @@ public final class MatrizDeAutorizacao {
 			linha("tentativa com id malformado", metodo, "/api/v1/tentativas/{id}", c -> "/api/v1/tentativas/abc", null, 401, 403,
 					400, 403);
 		}
-		// o histórico, a resposta, o finalizar e o resultado ainda não existem; PUT, PATCH e DELETE de tentativa nunca vão existir
+		// o histórico, o finalizar e o resultado ainda não existem; PUT, PATCH e DELETE de tentativa nunca vão existir
 		linha("GET na coleção de tentativas (o histórico ainda não existe)", "GET", null, c -> "/api/v1/tentativas", null, 401, 403,
 				403, 403);
 		for (String metodo : new String[] { "PUT", "PATCH", "DELETE" }) {
@@ -415,8 +425,23 @@ public final class MatrizDeAutorizacao {
 			linha(metodo + " na coleção de tentativas", metodo, null, c -> "/api/v1/tentativas",
 					metodo.equals("DELETE") ? null : c -> "{}", 401, 403, 403, 403);
 		}
-		linha("PUT de resposta (ainda não existe)", "PUT", null,
-				c -> "/api/v1/tentativas/" + c.idInexistente() + "/respostas/" + c.idInexistente(), c -> "{}", 401, 403, 403, 403);
+		// ----- salvar resposta (D200 a D205): PUT só do STUDENT, e só na própria tentativa -----
+		resposta("salvar resposta na própria tentativa", c -> c.tentativaId(), c -> c.questaoDaTentativaId(), 200);
+		resposta("salvar resposta na tentativa de outro aluno", c -> c.tentativaAlheiaId(), c -> c.questaoDaAlheiaId(), 404);
+		resposta("salvar resposta em tentativa inexistente", c -> c.idInexistente(), c -> c.idInexistente(), 404);
+		resposta("salvar resposta de questão que não existe", c -> c.tentativaId(), c -> c.idInexistente(), 404);
+		resposta("salvar resposta de questão de outra tentativa", c -> c.tentativaId(), c -> c.questaoDaAlheiaId(), 404);
+		resposta("salvar resposta em tentativa vencida", c -> c.tentativaVencidaId(), c -> c.questaoDaVencidaId(), 409);
+		resposta("salvar resposta com id de tentativa malformado", c -> "abc", c -> c.idInexistente(), 400);
+		resposta("salvar resposta com id de questão malformado", c -> c.tentativaId(), c -> "abc", 400);
+		linha("salvar resposta sem a alternativa", "PUT", ROTA_DA_RESPOSTA,
+				c -> "/api/v1/tentativas/" + c.tentativaId() + "/respostas/" + c.questaoDaTentativaId(), c -> "{}", 401, 403, 400,
+				403);
+		for (String metodo : new String[] { "GET", "POST", "PATCH", "DELETE" }) {
+			linha(metodo + " em /tentativas/{id}/respostas/{questaoId} (não existe)", metodo, null,
+					c -> "/api/v1/tentativas/" + c.idInexistente() + "/respostas/" + c.idInexistente(),
+					metodo.equals("POST") || metodo.equals("PATCH") ? c -> "{}" : null, 401, 403, 403, 403);
+		}
 		linha("finalizar (ainda não existe)", "POST", null, c -> "/api/v1/tentativas/" + c.idInexistente() + "/finalizar", null, 401,
 				403, 403, 403);
 		linha("resultado (ainda não existe)", "GET", null, c -> "/api/v1/tentativas/" + c.idInexistente() + "/resultado", null, 401,
