@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -20,6 +19,7 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 
+import br.simulado.etec.integracao.FilaDeTravas;
 import io.restassured.response.Response;
 
 /**
@@ -156,27 +156,14 @@ public abstract class AbstractEdicaoIntegrationTest extends AbstractQuestaoInteg
 		executar(conexao, "SELECT id FROM prova WHERE id = " + idInternoDaProva(prova) + " FOR UPDATE");
 	}
 
-	/** Espera o MySQL mostrar uma transação esperando por trava (consultado como root, que enxerga o innodb_trx). */
+	/** Espera uma transação esperando por trava (contagem ao vivo: {@link FilaDeTravas}). */
 	protected static void esperarAlguemNaFilaDaTrava() throws SQLException, InterruptedException {
 		esperarNaFilaDaTrava(1);
 	}
 
 	/** O mesmo, até haver pelo menos {@code quantas} transações esperando por trava. */
 	protected static void esperarNaFilaDaTrava(int quantas) throws SQLException, InterruptedException {
-		long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-		try (Connection root = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
-				Statement s = root.createStatement()) {
-			while (System.nanoTime() < limite) {
-				try (ResultSet r = s.executeQuery("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")) {
-					r.next();
-					if (r.getInt(1) >= quantas) {
-						return;
-					}
-				}
-				Thread.sleep(100);
-			}
-		}
-		throw new AssertionError("não chegou a haver " + quantas + " requisição(ões) esperando por uma trava");
+		FilaDeTravas.esperar(MYSQL, quantas);
 	}
 
 	/** O que a outra transação faz enquanto a requisição espera a trava. */

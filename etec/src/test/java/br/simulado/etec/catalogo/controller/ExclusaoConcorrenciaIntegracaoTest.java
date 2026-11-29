@@ -6,6 +6,10 @@ import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
@@ -17,6 +21,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import br.simulado.etec.integracao.FilaDeTravas;
 import io.restassured.response.Response;
 
 /**
@@ -318,6 +323,31 @@ class ExclusaoConcorrenciaIntegracaoTest extends AbstractPublicacaoIntegrationTe
 		List<Response> respostas = executarSimultaneamente(List.of(() -> apagarQuestao(questao), () -> apagarQuestao(questao)));
 
 		assertThat(respostas.stream().map(Response::statusCode)).containsExactlyInAnyOrder(204, 404);
+	}
+
+	// ----- a base dos determinísticos: a contagem da fila é a de agora -----
+
+	/**
+	 * Logo depois de uma fila acabar, a contagem tem de ser zero. É o instante em que o teste seguinte começa a esperar a fila DELE:
+	 * se a contagem ainda mostrasse a fila anterior, ele seguiria sem o próprio pedido estar esperando, e a ordem fixada pelos testes
+	 * acima deixaria de existir (ver {@link FilaDeTravas}).
+	 */
+	@RepeatedTest(5)
+	void deve_contar_zero_na_fila_logo_depois_de_a_fila_anterior_acabar() throws Exception {
+		String prova = novaProva(2);
+		ExecutorService pool = Executors.newSingleThreadExecutor();
+		try (Connection outra = outraTransacao()) {
+			travarProva(outra, prova);
+			Future<Response> exclusao = pool.submit(() -> apagarProva(prova));
+			esperarNaFilaDaTrava(1);
+			outra.rollback();
+			assertThat(exclusao.get(60, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+
+		assertThat(FilaDeTravas.quantasEsperam(MYSQL)).as("ninguém mais espera por trava").isZero();
 	}
 
 	// ----- a trava é a primeira leitura (determinísticos) -----
