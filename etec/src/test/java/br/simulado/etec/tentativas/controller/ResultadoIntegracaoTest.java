@@ -145,12 +145,12 @@ class ResultadoIntegracaoTest extends AbstractRespostaIntegrationTest {
 		Response antes = resultado(aluno, id);
 		antes.then().statusCode(200).body("itens[0].gabarito", equalTo("A")).body("itens[0].correta", equalTo(true));
 
-		for (int ordem = 1; ordem <= 2; ordem++) {
-			String questao = questaoDa(id, ordem);
-			novaVersao(questao).then().statusCode(201);
-			editarQuestao(questao, corpoDoPut(subtopico, "Gabarito corrigido", "\"gabarito\":\"B\"")).then().statusCode(200);
-			publicarQuestao(questao).then().statusCode(200);
-		}
+		// Só a questão 1 é corrigida (a certa passaria a ser errada). Corrigir as duas trocaria qual delas acerta e a contagem
+		// ficaria igual por coincidência: recalcular com o gabarito de hoje não seria percebido.
+		String corrigida = questaoDa(id, 1);
+		novaVersao(corrigida).then().statusCode(201);
+		editarQuestao(corrigida, corpoDoPut(subtopico, "Gabarito corrigido", "\"gabarito\":\"B\"")).then().statusCode(200);
+		publicarQuestao(corrigida).then().statusCode(200);
 
 		Response depois = resultado(aluno, id);
 
