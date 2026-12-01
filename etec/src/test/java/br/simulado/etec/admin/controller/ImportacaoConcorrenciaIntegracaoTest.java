@@ -23,6 +23,7 @@ import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 
 import br.simulado.etec.catalogo.service.HashDaQuestao;
+import br.simulado.etec.integracao.FilaDeTravas;
 import io.restassured.response.Response;
 
 /** Importações simultâneas na mesma prova, contra MySQL REAL: a trava da linha da prova é quem serializa. */
@@ -135,7 +136,7 @@ class ImportacaoConcorrenciaIntegracaoTest extends AbstractImportacaoIntegration
 			}
 
 			Future<Response> importacao = pool.submit(() -> importar(corpoDoLote));
-			esperarAlguemNaFilaDaTrava();
+			FilaDeTravas.esperar(MYSQL, 1);
 			gravarQuestaoPor(outra, provaInterna, subtopicoInterno, hashDaPrimeira);
 			outra.commit();
 
@@ -148,24 +149,6 @@ class ImportacaoConcorrenciaIntegracaoTest extends AbstractImportacaoIntegration
 			pool.shutdownNow();
 		}
 		assertThat(questoesDaProva(prova)).isEqualTo(3);
-	}
-
-	/** Espera o MySQL mostrar uma transação esperando por trava (consultado como root, que enxerga o innodb_trx). */
-	private static void esperarAlguemNaFilaDaTrava() throws SQLException, InterruptedException {
-		long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-		try (Connection root = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
-				Statement s = root.createStatement()) {
-			while (System.nanoTime() < limite) {
-				try (ResultSet r = s.executeQuery("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")) {
-					r.next();
-					if (r.getInt(1) > 0) {
-						return;
-					}
-				}
-				Thread.sleep(100);
-			}
-		}
-		throw new AssertionError("a importação não chegou a esperar pela trava da prova");
 	}
 
 	private static void gravarQuestaoPor(Connection conexao, long prova, long subtopico, String hash) throws SQLException {
