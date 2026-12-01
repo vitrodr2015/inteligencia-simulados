@@ -266,7 +266,7 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **OpenAPI do PUT de resposta:** a anotação do campo `Optional` privado não aparecia no esquema (saía só `type: string, writeOnly`); a `@Schema` foi para o setter, e o `SwaggerLigadoTest` confere obrigatório, nulo e `^[A-E]$`. A saída do PUT também declara os dois campos como anuláveis.
 - **Processo (regra nova):** os testes dirigidos de uma rota nova incluem a matriz (`AutorizacaoIntegracaoTest`, `MarcadoresDaMatrizTest`) e as varreduras de rotas.
 - **Para a fatia 5 (job):** o job deve usar `EncerramentoDeTentativa.expirar` sob a trava da tentativa, como o GET; a limitação da Q12 (seção 11) já o cita.
-- Suíte: 3248 → 3392 (suíte do meio e final).
+- Suíte: 3248 → 3393 (a do meio deu 3392; o teste unitário do cabeçalho do resultado acrescentou 1).
 
 ## Pendências
 
