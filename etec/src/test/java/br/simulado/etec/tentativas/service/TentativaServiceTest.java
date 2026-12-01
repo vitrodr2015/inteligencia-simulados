@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -31,13 +32,17 @@ import org.springframework.transaction.PlatformTransactionManager;
 import br.simulado.etec.assinatura.service.EntitlementsService;
 import br.simulado.etec.catalogo.model.ProgramaDeProva;
 import br.simulado.etec.catalogo.model.Prova;
+import br.simulado.etec.catalogo.model.QuestaoVersao;
 import br.simulado.etec.catalogo.service.ProvaService;
 import br.simulado.etec.catalogo.service.QuestaoService;
 import br.simulado.etec.shared.exception.ConflictException;
 import br.simulado.etec.shared.programa.Programa;
 import br.simulado.etec.shared.security.UsuarioAutenticado;
+import br.simulado.etec.tentativas.model.Resposta;
 import br.simulado.etec.tentativas.model.Tentativa;
 import br.simulado.etec.tentativas.model.TentativaEvento;
+import br.simulado.etec.tentativas.model.TentativaQuestao;
+import br.simulado.etec.tentativas.repository.RespostaRepository;
 import br.simulado.etec.tentativas.repository.TentativaEventoRepository;
 import br.simulado.etec.tentativas.repository.TentativaQuestaoRepository;
 import br.simulado.etec.tentativas.repository.TentativaRepository;
@@ -61,6 +66,8 @@ class TentativaServiceTest {
 
 	private final TentativaEventoRepository eventos = mock(TentativaEventoRepository.class);
 
+	private final RespostaRepository respostas = mock(RespostaRepository.class);
+
 	private final EncerramentoDeTentativa encerramento = mock(EncerramentoDeTentativa.class);
 
 	private final ProvaService provas = mock(ProvaService.class);
@@ -83,7 +90,7 @@ class TentativaServiceTest {
 
 	@BeforeEach
 	void preparar() {
-		servico = new TentativaService(tentativas, snapshot, eventos, encerramento,
+		servico = new TentativaService(tentativas, snapshot, eventos, respostas, encerramento,
 				new RegraDeTempo(new TentativasProperties(3)), provas, questoes, usuarios, mock(EntitlementsService.class),
 				relogio, mock(PlatformTransactionManager.class));
 		Usuario usuario = mock(Usuario.class);
@@ -146,6 +153,58 @@ class TentativaServiceTest {
 
 		verify(encerramento, never()).expirar(any(), any());
 		verify(tentativas, never()).saveAndFlush(any());
+	}
+
+	// ----- a mesma fronteira ao salvar (D202, Q12) -----
+
+	private final UUID questaoId = UUID.randomUUID();
+
+	private TentativaQuestao questaoNoSnapshot() {
+		QuestaoVersao versao = mock(QuestaoVersao.class);
+		when(versao.getId()).thenReturn(11L);
+		when(versao.getGabarito()).thenReturn("A");
+		TentativaQuestao linha = new TentativaQuestao(aberta, versao, 1);
+		when(snapshot.buscarDaQuestao(aberta, questaoId)).thenReturn(Optional.of(linha));
+		when(questoes.carregarVersoes(List.of(11L))).thenReturn(List.of(versao));
+		when(respostas.findByQuestao(linha)).thenReturn(Optional.empty());
+		when(respostas.save(any())).thenAnswer(chamada -> chamada.getArgument(0));
+		return linha;
+	}
+
+	@ParameterizedTest(name = "prazoEm{0} ms: grava")
+	@CsvSource({ "-1", "0", "2999", "3000" })
+	void deve_gravar_a_resposta_que_chega_ate_o_prazo_mais_a_tolerancia(String deslocamento) {
+		agoraE(deslocamento);
+		questaoNoSnapshot();
+
+		assertThat(servico.responder(quem, aberta.getPublicId(), questaoId, "A", 5L))
+				.isEqualTo(new RespostaSalva(questaoId, "A", 5L));
+
+		ArgumentCaptor<Resposta> gravada = ArgumentCaptor.forClass(Resposta.class);
+		verify(respostas).save(gravada.capture());
+		assertThat(gravada.getValue().isAcertou()).isTrue();
+		assertThat(gravada.getValue().getRespondidaEm()).isEqualTo(PRAZO.plusMillis(Long.parseLong(deslocamento)));
+		verify(encerramento, never()).expirar(any(), any());
+		verify(relogio, times(1)).instant();
+	}
+
+	@ParameterizedTest(name = "prazoEm{0} ms: 409")
+	@CsvSource({ "3001", "60000" })
+	void deve_expirar_e_dar_409_sem_gravar_a_resposta_que_chega_depois_da_tolerancia(String deslocamento) {
+		agoraE(deslocamento);
+		questaoNoSnapshot();
+		Mockito.doAnswer(chamada -> {
+			aberta.expirar(PRAZO, 0);
+			return null;
+		}).when(encerramento).expirar(any(), any());
+
+		assertThatThrownBy(() -> servico.responder(quem, aberta.getPublicId(), questaoId, "A", null))
+				.isInstanceOfSatisfying(ConflictException.class,
+						erro -> assertThat(erro.getDetalhes()).containsEntry("motivo", "EXPIRADA"));
+
+		verify(encerramento).expirar(aberta, PRAZO.plusMillis(Long.parseLong(deslocamento)));
+		verify(respostas, never()).save(any());
+		verify(relogio, times(1)).instant();
 	}
 
 	// ----- as recusas dos índices únicos -----

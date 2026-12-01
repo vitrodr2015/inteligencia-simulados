@@ -84,7 +84,7 @@ abstract class AbstractVarreduraDeRotas {
 	}
 
 	private static String concreto(String padrao) {
-		return padrao.replace("{id}", UUID.randomUUID().toString());
+		return padrao.replace("{id}", UUID.randomUUID().toString()).replace("{questaoId}", UUID.randomUUID().toString());
 	}
 
 	private int statusAnonimo(String metodo, String caminho) throws Exception {

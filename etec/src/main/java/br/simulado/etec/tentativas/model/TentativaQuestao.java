@@ -68,6 +68,10 @@ public class TentativaQuestao {
 		this.ordem = ordem;
 	}
 
+	public Long getId() {
+		return id;
+	}
+
 	public QuestaoVersao getVersao() {
 		return versao;
 	}

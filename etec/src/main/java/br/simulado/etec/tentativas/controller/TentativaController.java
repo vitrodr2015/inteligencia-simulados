@@ -9,11 +9,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import br.simulado.etec.shared.security.UsuarioAutenticado;
+import br.simulado.etec.tentativas.dto.RespostaDaTentativaResponse;
+import br.simulado.etec.tentativas.dto.RespostaRequest;
 import br.simulado.etec.tentativas.dto.TentativaRequest;
 import br.simulado.etec.tentativas.dto.TentativaResponse;
 import br.simulado.etec.tentativas.mapper.TentativaMapper;
@@ -43,6 +46,14 @@ public class TentativaController implements TentativaControllerDocs {
 	@GetMapping("/{id}")
 	public ResponseEntity<TentativaResponse> buscar(@PathVariable UUID id, @AuthenticationPrincipal UsuarioAutenticado quem) {
 		return ResponseEntity.ok(TentativaMapper.paraResponse(servico.buscar(quem, id)));
+	}
+
+	@Override
+	@PutMapping(path = "/{id}/respostas/{questaoId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<RespostaDaTentativaResponse> responder(@PathVariable UUID id, @PathVariable UUID questaoId,
+			@Valid @RequestBody RespostaRequest dados, @AuthenticationPrincipal UsuarioAutenticado quem) {
+		return ResponseEntity.ok(TentativaMapper
+				.paraResposta(servico.responder(quem, id, questaoId, dados.letra(), dados.getTempoGastoMs())));
 	}
 
 }

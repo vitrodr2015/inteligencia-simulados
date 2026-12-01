@@ -239,9 +239,17 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Concorrência:** quem impede duas abertas é o índice único `uk_tentativa_aberta` (coluna gerada). Nem a prova nem o usuário são travados. Na expiração, a primeira leitura da transação é a tentativa com `FOR UPDATE`, e o estado é conferido de novo sob a trava.
 - **Armadilha:** como a violação do índice do evento é tratada como "já expirada", tirar a trava não aparece numa corrida simples. Quem pega é o teste em que outra transação finaliza a tentativa enquanto o GET espera (sem a trava, ele grava EXPIRADA por cima).
 - **O GET escreve:** os métodos do serviço são `Propagation.NEVER`, e a expiração é uma transação de escrita própria, confirmada antes do resto do pedido.
-- **PENDÊNCIA DA FATIA 3:** teste de integração da contagem de acertos com respostas salvas (hoje só em teste de unidade; sem a tabela de respostas a nota é sempre 0). Ligar as respostas ao método `EncerramentoDeTentativa` (hoje ele pontua uma lista vazia).
-- **PENDÊNCIA DA FATIA 3:** registrar na seção 11 do contrato a limitação da Q12 contra quem encerra (sem folga extra no job).
+- ✅ **Pendências da fatia 2 cumpridas na fatia 3:** a contagem de acertos tem teste de integração, e o `EncerramentoDeTentativa` pontua as respostas salvas.
+- ✅ A limitação da Q12 está na seção 11 do contrato (fatia 3).
 - **Domínios:** `tentativas` não usa repositório de outro domínio: pede ao `ProvaService` a prova publicada e ao `QuestaoService` as versões.
+
+### Sprint 3, fatia 3 (salvar resposta, tempo e nota), branch `feature/s5-3-respostas`
+
+- ✅ **Implementado (D200 a D205):** PUT de resposta, só STUDENT; V15 `resposta`; nota calculada das respostas salvas; `respostas[]` no GET.
+- **Padrão do PUT:** relógio lido uma vez na chegada (Q12); a tentativa com `FOR UPDATE` é a primeira leitura; a transação que expira TERMINA NORMAL e devolve o estado; o 409 é lançado depois do commit. Lançar dentro da transação desfaz a expiração.
+- **Corpo:** `RespostaRequest` é classe, não record, para separar `alternativa` omitida (400) de `null` (em branco).
+- **PENDÊNCIA DA FATIA 4:** acertos, erros e emBranco não são gravados nem têm rota; o resultado os calcula pela `ScoringStrategy` a partir do que está salvo. O finalizar usa o mesmo `EncerramentoDeTentativa` (hoje só tem `expirar`).
+- **Testes de fila:** use `FilaDeTravas` (`performance_schema.data_locks`, ao vivo). O `innodb_trx` é cache de 0,1 s e mostra a fila do teste anterior.
 
 ## Pendências
 
