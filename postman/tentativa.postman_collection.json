@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Tentativa — /api/v1/tentativas",
-    "description": "Sprint 3, fatia 2 (D192 a D199): iniciar (POST /tentativas) e ler (GET /tentativas/{id}), só do STUDENT. Rode na ordem: a pasta \"Preparo\" cria matéria, subtópico e uma prova de uma questão e a publica (publicar não tem volta: tudo, inclusive a tentativa, fica no banco local; o sufixo muda a cada rodada). A expiração pelo tempo não é provada aqui (a prova dura 180 minutos); ela está nos testes de integração. Exige adminEmail e adminSenha (VAZIOS no arquivo; os mesmos de ADMIN_EMAIL e ADMIN_SENHA da subida, passo a passo no postman/README.md) e cadastra sozinha um STUDENT descartável (postman.*@exemplo.invalid).",
+    "description": "Sprint 3, fatias 2 a 4 (D192 a D210): iniciar, ler, responder, finalizar e ver o resultado, só do STUDENT. Rode na ordem: a pasta \"Preparo\" cria matéria, subtópico e uma prova de uma questão e a publica (publicar não tem volta: tudo, inclusive a tentativa, fica no banco local; o sufixo muda a cada rodada). A expiração pelo tempo não é provada aqui (a prova dura 180 minutos); ela está nos testes de integração. Exige adminEmail e adminSenha (VAZIOS no arquivo; os mesmos de ADMIN_EMAIL e ADMIN_SENHA da subida, passo a passo no postman/README.md) e cadastra sozinha um STUDENT descartável (postman.*@exemplo.invalid).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -55,6 +55,10 @@
     },
     {
       "key": "studentTokenExpira",
+      "value": ""
+    },
+    {
+      "key": "finalizadaEm",
       "value": ""
     }
   ],
@@ -1548,6 +1552,504 @@
                 "{{tentativaId}}",
                 "respostas",
                 "{{questaoId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Finalizar e resultado",
+      "description": "Sprint 3, fatia 4 (D206 a D210). Rode DEPOIS da pasta \"Responder\", na ordem: o resultado pedido antes de finalizar provoca o 409 TENTATIVA_EM_ANDAMENTO; o finalizar encerra a tentativa; repetir devolve o mesmo corpo; o resultado traz a revisão. O finalizar depois do prazo (200 com EXPIRADA) não é provado aqui, porque a prova dura 180 minutos: está nos testes de integração.",
+      "item": [
+        {
+          "name": "409 — resultado antes de finalizar (TENTATIVA_EM_ANDAMENTO, nada da prova)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"codigo TENTATIVA_EM_ANDAMENTO\", function () { pm.expect(pm.response.json().codigo).to.eql(\"TENTATIVA_EM_ANDAMENTO\"); });",
+                  "pm.test(\"sem gabarito, itens nem detalhes\", function () { const t = pm.response.text(); pm.expect(t).to.not.include(\"gabarito\"); pm.expect(t).to.not.include(\"itens\"); pm.expect(pm.response.json()).to.not.have.property(\"detalhes\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "resultado"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "200 — finalizar a tentativa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"FINALIZADA, com as contagens e sem gabarito\", function () { const j = pm.response.json(); pm.expect(j.status).to.eql(\"FINALIZADA\"); pm.expect(Object.keys(j)).to.eql([\"id\",\"status\",\"finalizadaEm\",\"nota\",\"total\",\"acertos\",\"erros\",\"emBranco\"]); pm.expect(j.acertos + j.erros + j.emBranco).to.eql(j.total); pm.expect(pm.response.text()).to.not.include(\"gabarito\"); });",
+                  "pm.collectionVariables.set(\"finalizadaEm\", pm.response.json().finalizadaEm);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/finalizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "finalizar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "200 — finalizar de novo devolve o mesmo (finalizadaEm não muda)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"mesmo fim e mesmo status\", function () { const j = pm.response.json(); pm.expect(j.status).to.eql(\"FINALIZADA\"); pm.expect(j.finalizadaEm).to.eql(pm.collectionVariables.get(\"finalizadaEm\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/finalizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "finalizar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "200 — resultado com a revisão por questão",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"não é guardado em cache\", function () { pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"); });",
+                  "pm.test(\"campos e somas\", function () { const j = pm.response.json(); pm.expect(Object.keys(j)).to.eql([\"nota\",\"total\",\"acertos\",\"erros\",\"emBranco\",\"itens\"]); pm.expect(j.acertos + j.erros + j.emBranco).to.eql(j.total); pm.expect(j.itens.length).to.eql(j.total); pm.expect(Object.keys(j.itens[0])).to.eql([\"ordem\",\"questaoId\",\"alternativaMarcada\",\"gabarito\",\"correta\",\"explicacao\"]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "resultado"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "409 — responder depois de finalizar (TENTATIVA_ENCERRADA, FINALIZADA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"codigo TENTATIVA_ENCERRADA\", function () { pm.expect(pm.response.json().codigo).to.eql(\"TENTATIVA_ENCERRADA\"); });",
+                  "pm.test(\"motivo FINALIZADA\", function () { pm.expect(pm.response.json().detalhes.motivo).to.eql(\"FINALIZADA\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/respostas/{{questaoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "respostas",
+                "{{questaoId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "404 — finalizar tentativa inexistente (a mesma resposta da de outro aluno)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"codigo TENTATIVA_NAO_ENCONTRADA\", function () { pm.expect(pm.response.json().codigo).to.eql(\"TENTATIVA_NAO_ENCONTRADA\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/00000000-0000-4000-8000-000000000000/finalizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "00000000-0000-4000-8000-000000000000",
+                "finalizar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "404 — resultado de tentativa inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"codigo TENTATIVA_NAO_ENCONTRADA\", function () { pm.expect(pm.response.json().codigo).to.eql(\"TENTATIVA_NAO_ENCONTRADA\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/00000000-0000-4000-8000-000000000000/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "00000000-0000-4000-8000-000000000000",
+                "resultado"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "400 — finalizar com id malformado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/abc/finalizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "abc",
+                "finalizar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "403 — ADMIN não finaliza tentativa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/finalizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "finalizar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "403 — ADMIN não vê o resultado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "resultado"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "401 — finalizar sem token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"codigo NAO_AUTENTICADO\", function () { pm.expect(pm.response.json().codigo).to.eql(\"NAO_AUTENTICADO\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/finalizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "finalizar"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "401 — resultado sem token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"codigo NAO_AUTENTICADO\", function () { pm.expect(pm.response.json().codigo).to.eql(\"NAO_AUTENTICADO\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/resultado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tentativas",
+                "{{tentativaId}}",
+                "resultado"
               ]
             },
             "auth": {

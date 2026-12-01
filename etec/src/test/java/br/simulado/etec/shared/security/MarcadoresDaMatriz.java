@@ -55,6 +55,9 @@ final class MarcadoresDaMatriz {
 
 	static final String QUESTAO_DA_VENCIDA = "{questaoDaVencidaId}";
 
+	/** Uma tentativa do aluno da matriz já FINALIZADA (pelo finalizar, na API). */
+	static final String TENTATIVA_ENCERRADA = "{tentativaEncerradaId}";
+
 	/** Qualquer {@code {nome}}. Um objeto JSON não casa: depois da chave vêm aspas ou a chave que fecha. */
 	private static final Pattern MARCADOR = Pattern.compile("\\{[A-Za-z][A-Za-z0-9_]*\\}");
 
@@ -100,6 +103,9 @@ final class MarcadoresDaMatriz {
 		/** Uma tentativa do aluno da matriz com o prazo já vencido além da tolerância, ainda EM_ANDAMENTO no banco. */
 		String tentativaVencida(String materiaId);
 
+		/** Uma tentativa do aluno da matriz já FINALIZADA, numa prova publicada própria. */
+		String tentativaEncerrada(String materiaId);
+
 	}
 
 	private final Fabrica fabrica;
@@ -114,7 +120,7 @@ final class MarcadoresDaMatriz {
 	static Ctx contexto(String idInexistente, String sufixo) {
 		return new Ctx(MATERIA, SUBTOPICO, MATERIA_VAZIA, PROVA, QUESTAO, PROVA_COMPLETA, QUESTAO_PUBLICADA, QUESTAO_EM_REVISAO,
 				PROVA_PUBLICADA, TENTATIVA, TENTATIVA_ALHEIA, PROVA_COM_TENTATIVA, QUESTAO_DA_TENTATIVA, QUESTAO_DA_ALHEIA,
-				TENTATIVA_VENCIDA, QUESTAO_DA_VENCIDA, idInexistente, sufixo);
+				TENTATIVA_VENCIDA, QUESTAO_DA_VENCIDA, TENTATIVA_ENCERRADA, idInexistente, sufixo);
 	}
 
 	/** Troca os marcadores do texto pelos ids, criando o que faltar; {@code null} continua {@code null} (linha sem corpo). */
@@ -125,7 +131,7 @@ final class MarcadoresDaMatriz {
 		String resolvido = texto;
 		for (String marcador : new String[] { MATERIA, SUBTOPICO, MATERIA_VAZIA, PROVA, QUESTAO, PROVA_COMPLETA, QUESTAO_PUBLICADA,
 				QUESTAO_EM_REVISAO, PROVA_PUBLICADA, TENTATIVA, TENTATIVA_ALHEIA, PROVA_COM_TENTATIVA, QUESTAO_DA_TENTATIVA,
-				QUESTAO_DA_ALHEIA, TENTATIVA_VENCIDA, QUESTAO_DA_VENCIDA }) {
+				QUESTAO_DA_ALHEIA, TENTATIVA_VENCIDA, QUESTAO_DA_VENCIDA, TENTATIVA_ENCERRADA }) {
 			if (resolvido.contains(marcador)) {
 				resolvido = resolvido.replace(marcador, valor(marcador));
 			}
@@ -165,6 +171,7 @@ final class MarcadoresDaMatriz {
 			case QUESTAO_DA_ALHEIA -> fabrica.questaoDaTentativa(valor(TENTATIVA_ALHEIA));
 			case TENTATIVA_VENCIDA -> fabrica.tentativaVencida(valor(MATERIA));
 			case QUESTAO_DA_VENCIDA -> fabrica.questaoDaTentativa(valor(TENTATIVA_VENCIDA));
+			case TENTATIVA_ENCERRADA -> fabrica.tentativaEncerrada(valor(MATERIA));
 			default -> throw new IllegalStateException("Marcador não resolvido na linha da matriz: " + marcador + ".");
 		};
 		if (novo == null || novo.isBlank()) {

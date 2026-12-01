@@ -28,30 +28,6 @@ import io.restassured.response.Response;
  */
 class RespostaConcorrenciaIntegracaoTest extends AbstractRespostaIntegrationTest {
 
-	private void travarTentativa(Connection conexao, String tentativa) throws SQLException {
-		executar(conexao, "SELECT id FROM tentativa WHERE id = " + idInternoDaTentativa(tentativa) + " FOR UPDATE");
-	}
-
-	/** O que a outra transação faz enquanto o pedido espera a trava da tentativa. */
-	private interface Mudanca {
-		void em(Connection outra) throws SQLException, InterruptedException;
-	}
-
-	private Response comATentativaTravada(String tentativa, Callable<Response> pedido, Mudanca mudanca) throws Exception {
-		ExecutorService pool = Executors.newSingleThreadExecutor();
-		try (Connection outra = outraTransacao()) {
-			travarTentativa(outra, tentativa);
-			Future<Response> resposta = pool.submit(pedido);
-			FilaDeTravas.esperar(MYSQL, 1);
-			mudanca.em(outra);
-			outra.commit();
-			return resposta.get(60, TimeUnit.SECONDS);
-		}
-		finally {
-			pool.shutdownNow();
-		}
-	}
-
 	/**
 	 * Determinístico: enquanto o PUT espera a trava, outra transação grava a resposta da MESMA questão. Com a trava, o PUT acorda,
 	 * enxerga a linha e a altera. Sem ela, não teria visto a linha, tentaria inserir outra e bateria no índice único (500).
