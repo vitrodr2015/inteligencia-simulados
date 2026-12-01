@@ -3,6 +3,7 @@ package br.simulado.etec.tentativas.controller;
 import java.net.URI;
 import java.util.UUID;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import br.simulado.etec.shared.security.UsuarioAutenticado;
 import br.simulado.etec.tentativas.dto.RespostaDaTentativaResponse;
 import br.simulado.etec.tentativas.dto.RespostaRequest;
+import br.simulado.etec.tentativas.dto.ResultadoResponse;
+import br.simulado.etec.tentativas.dto.TentativaFinalizadaResponse;
 import br.simulado.etec.tentativas.dto.TentativaRequest;
 import br.simulado.etec.tentativas.dto.TentativaResponse;
 import br.simulado.etec.tentativas.mapper.TentativaMapper;
@@ -54,6 +57,21 @@ public class TentativaController implements TentativaControllerDocs {
 			@Valid @RequestBody RespostaRequest dados, @AuthenticationPrincipal UsuarioAutenticado quem) {
 		return ResponseEntity.ok(TentativaMapper
 				.paraResposta(servico.responder(quem, id, questaoId, dados.letra(), dados.getTempoGastoMs())));
+	}
+
+	@Override
+	@PostMapping("/{id}/finalizar")
+	public ResponseEntity<TentativaFinalizadaResponse> finalizar(@PathVariable UUID id,
+			@AuthenticationPrincipal UsuarioAutenticado quem) {
+		return ResponseEntity.ok(TentativaMapper.paraFinalizada(servico.finalizar(quem, id)));
+	}
+
+	/** Traz gabarito: nenhum cache pode guardar esta resposta (D209). */
+	@Override
+	@GetMapping("/{id}/resultado")
+	public ResponseEntity<ResultadoResponse> resultado(@PathVariable UUID id, @AuthenticationPrincipal UsuarioAutenticado quem) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(TentativaMapper.paraResultado(servico.resultado(quem, id)));
 	}
 
 }

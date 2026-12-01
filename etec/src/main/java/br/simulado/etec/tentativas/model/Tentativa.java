@@ -93,10 +93,19 @@ public class Tentativa {
 
 	/** Passa a EXPIRADA, com finalizadaEm e nota juntos, como os CHECKs exigem. Quem chama é o encerramento, com a linha travada. */
 	public void expirar(Instant momentoDoFim, int notaFinal) {
+		encerrar(StatusTentativa.EXPIRADA, momentoDoFim, notaFinal);
+	}
+
+	/** Passa a FINALIZADA, pelo aluno (D206). Mesmas regras: só a em andamento, com finalizadaEm e nota juntos. */
+	public void finalizar(Instant momentoDoFim, int notaFinal) {
+		encerrar(StatusTentativa.FINALIZADA, momentoDoFim, notaFinal);
+	}
+
+	private void encerrar(StatusTentativa novoStatus, Instant momentoDoFim, int notaFinal) {
 		if (!emAndamento()) {
 			throw new IllegalStateException("Só uma tentativa em andamento pode ser encerrada.");
 		}
-		this.status = StatusTentativa.EXPIRADA;
+		this.status = novoStatus;
 		this.finalizadaEm = Objects.requireNonNull(momentoDoFim, "momentoDoFim");
 		this.nota = notaFinal;
 	}

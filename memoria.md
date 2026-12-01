@@ -3,7 +3,7 @@
 Memória do projeto: regras, decisões, estado e pendências. Reler "Estado" e "Pendências" a cada passo.
 Nunca colocar valor sensível aqui; usar marcadores (`<senha>`, `<IP>`).
 
-Última atualização: 2026-11-20
+Última atualização: 2026-12-01
 
 ## Regras (resumo; a fonte é o `CLAUDE.md`)
 
@@ -248,8 +248,25 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - ✅ **Implementado (D200 a D205):** PUT de resposta, só STUDENT; V15 `resposta`; nota calculada das respostas salvas; `respostas[]` no GET.
 - **Padrão do PUT:** relógio lido uma vez na chegada (Q12); a tentativa com `FOR UPDATE` é a primeira leitura; a transação que expira TERMINA NORMAL e devolve o estado; o 409 é lançado depois do commit. Lançar dentro da transação desfaz a expiração.
 - **Corpo:** `RespostaRequest` é classe, não record, para separar `alternativa` omitida (400) de `null` (em branco).
-- **PENDÊNCIA DA FATIA 4:** acertos, erros e emBranco não são gravados nem têm rota; o resultado os calcula pela `ScoringStrategy` a partir do que está salvo. O finalizar usa o mesmo `EncerramentoDeTentativa` (hoje só tem `expirar`).
+- ✅ **Pendência da fatia 3 cumprida na fatia 4:** acertos, erros e emBranco continuam sem coluna: o resultado e o finalizar os derivam pela `ScoringStrategy` a partir do que está salvo, e o finalizar usa o mesmo `EncerramentoDeTentativa`.
 - **Testes de fila:** use `FilaDeTravas` (`performance_schema.data_locks`, ao vivo). O `innodb_trx` é cache de 0,1 s e mostra a fila do teste anterior.
+
+### Chore do teste de exclusão instável (PR #46), branch `chore/teste-exclusao-instavel`
+
+- ✅ O `ExclusaoConcorrenciaIntegracaoTest` falhou no CI (201 no lugar de 404) porque o auxiliar contava a fila de travas por `information_schema.innodb_trx`, um cache que só se atualiza depois de 0,1 s sem leituras e mostrava a fila do teste anterior. A causa era do teste, não do produto.
+- ✅ `FilaDeTravas` lê `performance_schema.data_locks` (ao vivo) e é o único auxiliar de fila: `AbstractEdicaoIntegrationTest` e `AbstractRespostaIntegrationTest` delegam a ele. A ordem de saída da fila é a de chegada só enquanto quem espera não segura outra trava (peso igual); se um pedido passar a segurar outra, a premissa cai (está no Javadoc).
+- Suíte: 3145 → 3150 (o teste novo protege a contagem); com a fatia 3, 3248.
+
+### Sprint 3, fatia 4 (finalizar e resultado), branch `feature/s5-4-finalizar-resultado`
+
+- ✅ **Implementado (D206 a D210):** `POST /tentativas/{id}/finalizar` e `GET /tentativas/{id}/resultado`, só STUDENT; sem migration.
+- **Um encerramento só:** `EncerramentoDeTentativa` tem `expirar` e `finalizar` (a mesma conta e o mesmo evento) e `pontuar`, que deriva acertos, erros e emBranco das respostas salvas. Só a nota é gravada (D208).
+- **Finalizar atrasado não vira finalização:** depois do prazo mais a tolerância, o próprio pedido expira a tentativa e responde 200 com EXPIRADA (contrato, D50), sem exceção, então não há rollback a evitar. Repetir devolve o mesmo corpo e não grava nada.
+- **Resultado:** só de tentativa encerrada (409 `TENTATIVA_EM_ANDAMENTO` sem detalhes); a vencida é expirada antes; tudo pelo snapshot; `Cache-Control: no-store`.
+- **OpenAPI do PUT de resposta:** a anotação do campo `Optional` privado não aparecia no esquema (saía só `type: string, writeOnly`); a `@Schema` foi para o setter, e o `SwaggerLigadoTest` confere obrigatório, nulo e `^[A-E]$`. A saída do PUT também declara os dois campos como anuláveis.
+- **Processo (regra nova):** os testes dirigidos de uma rota nova incluem a matriz (`AutorizacaoIntegracaoTest`, `MarcadoresDaMatrizTest`) e as varreduras de rotas.
+- **Para a fatia 5 (job):** o job deve usar `EncerramentoDeTentativa.expirar` sob a trava da tentativa, como o GET; a limitação da Q12 (seção 11) já o cita.
+- Suíte: 3248 → 3392 (suíte do meio e final).
 
 ## Pendências
 

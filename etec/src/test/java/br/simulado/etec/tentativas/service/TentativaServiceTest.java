@@ -35,7 +35,9 @@ import br.simulado.etec.catalogo.model.Prova;
 import br.simulado.etec.catalogo.model.QuestaoVersao;
 import br.simulado.etec.catalogo.service.ProvaService;
 import br.simulado.etec.catalogo.service.QuestaoService;
+import br.simulado.etec.shared.exception.CodigoErro;
 import br.simulado.etec.shared.exception.ConflictException;
+import br.simulado.etec.shared.exception.ResourceNotFoundException;
 import br.simulado.etec.shared.programa.Programa;
 import br.simulado.etec.shared.security.UsuarioAutenticado;
 import br.simulado.etec.tentativas.model.Resposta;
@@ -233,6 +235,134 @@ class TentativaServiceTest {
 		when(questoes.versoesPublicadas(prova)).thenThrow(violacaoDeUnicidade(Tentativa.UK_ABERTA));
 
 		assertThatThrownBy(() -> servico.iniciar(quem, provaId)).isInstanceOf(CannotAcquireLockException.class);
+	}
+
+	// ----- finalizar: a fronteira da tolerância e o instante de chegada (D206, D207, Q12) -----
+
+	@ParameterizedTest(name = "prazoEm{0} ms: finaliza")
+	@CsvSource({ "-60000", "-1", "0", "2999", "3000" })
+	void deve_finalizar_ate_o_prazo_mais_a_tolerancia_com_o_instante_de_chegada(String deslocamento) {
+		agoraE(deslocamento);
+
+		servico.finalizar(quem, aberta.getPublicId());
+
+		verify(encerramento).finalizar(aberta, PRAZO.plusMillis(Long.parseLong(deslocamento)));
+		verify(encerramento, never()).expirar(any(), any());
+		verify(relogio, times(1)).instant();
+	}
+
+	@ParameterizedTest(name = "prazoEm{0} ms: expira")
+	@CsvSource({ "3001", "60000" })
+	void deve_expirar_e_nao_finalizar_o_pedido_que_chega_depois_da_tolerancia(String deslocamento) {
+		agoraE(deslocamento);
+
+		servico.finalizar(quem, aberta.getPublicId());
+
+		verify(encerramento).expirar(aberta, PRAZO.plusMillis(Long.parseLong(deslocamento)));
+		verify(encerramento, never()).finalizar(any(), any());
+		verify(relogio, times(1)).instant();
+	}
+
+	@Test
+	void deve_travar_a_tentativa_para_finalizar_e_nao_ler_sem_a_trava() {
+		agoraE("0");
+
+		servico.finalizar(quem, aberta.getPublicId());
+
+		verify(tentativas).buscarDoDonoComTrava(aberta.getPublicId(), USUARIO);
+		verify(tentativas, never()).buscarDoDono(any(), anyLong());
+	}
+
+	@Test
+	void deve_devolver_a_ja_encerrada_sem_encerrar_de_novo() {
+		aberta.finalizar(PRAZO.minusSeconds(5), 2);
+		agoraE("60000");
+
+		ResumoDaTentativa resumo = servico.finalizar(quem, aberta.getPublicId());
+
+		assertThat(resumo.tentativa()).isSameAs(aberta);
+		verify(encerramento, never()).finalizar(any(), any());
+		verify(encerramento, never()).expirar(any(), any());
+	}
+
+	@Test
+	void deve_dar_404_ao_finalizar_tentativa_que_nao_e_do_aluno_sem_encerrar_nada() {
+		agoraE("0");
+		UUID outra = UUID.randomUUID();
+		when(tentativas.buscarDoDonoComTrava(outra, USUARIO)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> servico.finalizar(quem, outra)).isInstanceOfSatisfying(ResourceNotFoundException.class,
+				erro -> assertThat(erro.getCodigo()).isEqualTo(CodigoErro.TENTATIVA_NAO_ENCONTRADA));
+
+		verify(encerramento, never()).finalizar(any(), any());
+		verify(encerramento, never()).expirar(any(), any());
+	}
+
+	@Test
+	void deve_ler_o_estado_gravado_quando_o_indice_recusa_o_evento_e_a_tentativa_ja_esta_fechada() {
+		agoraE("0");
+		Mockito.doAnswer(chamada -> {
+			aberta.finalizar(PRAZO.minusSeconds(5), 0);
+			throw violacaoDeUnicidade(TentativaEvento.UK_TIPO);
+		}).when(encerramento).finalizar(any(), any());
+
+		ResumoDaTentativa resumo = servico.finalizar(quem, aberta.getPublicId());
+
+		assertThat(resumo.tentativa().getFinalizadaEm()).isEqualTo(PRAZO.minusSeconds(5));
+	}
+
+	@Test
+	void deve_deixar_subir_a_recusa_do_indice_quando_a_tentativa_continua_em_andamento() {
+		agoraE("0");
+		Mockito.doThrow(violacaoDeUnicidade(TentativaEvento.UK_TIPO)).when(encerramento).finalizar(any(), any());
+
+		assertThatThrownBy(() -> servico.finalizar(quem, aberta.getPublicId()))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void deve_deixar_subir_outra_violacao_no_finalizar() {
+		agoraE("0");
+		Mockito.doThrow(violacaoDeUnicidade("uk_outra_qualquer")).when(encerramento).finalizar(any(), any());
+
+		assertThatThrownBy(() -> servico.finalizar(quem, aberta.getPublicId()))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	// ----- resultado: só encerrada (D210) -----
+
+	@ParameterizedTest(name = "prazoEm{0} ms: ainda em andamento")
+	@CsvSource({ "-60000", "-1", "0", "3000" })
+	void deve_dar_409_em_andamento_no_resultado_sem_expirar_nada_ate_o_fim_da_tolerancia(String deslocamento) {
+		agoraE(deslocamento);
+
+		assertThatThrownBy(() -> servico.resultado(quem, aberta.getPublicId())).isInstanceOfSatisfying(ConflictException.class,
+				erro -> {
+					assertThat(erro.getCodigo()).isEqualTo(CodigoErro.TENTATIVA_EM_ANDAMENTO);
+					assertThat(erro.getDetalhes()).as("nada da prova na recusa").isNullOrEmpty();
+				});
+
+		verify(encerramento, never()).expirar(any(), any());
+		verify(tentativas, never()).buscarDoDonoComTrava(any(), anyLong());
+		verify(snapshot, never()).buscarSnapshot(any());
+	}
+
+	@Test
+	void deve_expirar_a_vencida_antes_de_decidir_o_resultado_com_o_instante_de_chegada() {
+		agoraE("3001");
+		Mockito.doAnswer(chamada -> {
+			aberta.expirar(PRAZO, 0);
+			return null;
+		}).when(encerramento).expirar(any(), any());
+		when(questoes.carregarVersoes(List.of())).thenReturn(List.of());
+		when(respostas.buscarDaTentativa(aberta)).thenReturn(List.of());
+		when(encerramento.pontuar(aberta)).thenReturn(new Pontuacao(0, 0, 0, 0, 0));
+
+		ResultadoDaTentativa resultado = servico.resultado(quem, aberta.getPublicId());
+
+		verify(encerramento).expirar(aberta, PRAZO.plusMillis(3001));
+		verify(relogio, times(1)).instant();
+		assertThat(resultado.itens()).isEmpty();
 	}
 
 }

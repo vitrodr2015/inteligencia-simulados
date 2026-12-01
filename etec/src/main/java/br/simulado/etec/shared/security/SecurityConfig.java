@@ -113,6 +113,10 @@ public class SecurityConfig {
 
 	static final String[] TENTATIVA_RESPOSTA = { "/api/v1/tentativas/{id}/respostas/{questaoId}" };
 
+	static final String[] TENTATIVA_FINALIZAR = { "/api/v1/tentativas/{id}/finalizar" };
+
+	static final String[] TENTATIVA_RESULTADO = { "/api/v1/tentativas/{id}/resultado" };
+
 	/** Documentação OpenAPI: só entra como pública quando está ligada (desenvolvimento e homologação, D34). */
 	static final String[] DOCUMENTACAO = { "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html",
 			"/swagger-ui/**" };
@@ -185,6 +189,8 @@ public class SecurityConfig {
 					regras.requestMatchers(HttpMethod.POST, TENTATIVA_INICIO).hasAuthority(Authorities.ROLE_STUDENT);
 					leitura(regras, TENTATIVA_LEITURA, url -> url.hasAuthority(Authorities.ROLE_STUDENT));
 					regras.requestMatchers(HttpMethod.PUT, TENTATIVA_RESPOSTA).hasAuthority(Authorities.ROLE_STUDENT);
+					regras.requestMatchers(HttpMethod.POST, TENTATIVA_FINALIZAR).hasAuthority(Authorities.ROLE_STUDENT);
+					leitura(regras, TENTATIVA_RESULTADO, url -> url.hasAuthority(Authorities.ROLE_STUDENT));
 					// D113: o resto de /actuator e /error = 401 para anônimo e 403 para autenticado, nunca 404.
 					regras.requestMatchers("/actuator/**", "/actuator", "/error", "/error/**").denyAll();
 					// D121: o que não tem regra é NEGADO (401 anônimo, 403 autenticado), inclusive rota inexistente.

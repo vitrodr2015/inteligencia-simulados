@@ -188,6 +188,97 @@ public class TentativaService {
 		return resultado.salva();
 	}
 
+	/**
+	 * Finaliza a tentativa do aluno (D206, D207). O relógio é lido ANTES de qualquer espera. Na transação, com a tentativa travada
+	 * como primeira leitura: em andamento e dentro de prazo mais tolerância, encerra como FINALIZADA; vencida, encerra como EXPIRADA
+	 * e responde 200 do mesmo jeito (não há exceção, então nada desfaz a expiração); já encerrada, devolve o que está gravado, sem
+	 * recalcular nada e sem gravar nada (idempotente, D52).
+	 */
+	@Transactional(propagation = Propagation.NEVER)
+	public ResumoDaTentativa finalizar(UsuarioAutenticado quem, UUID tentativaId) {
+		Instant agora = agora();
+		long usuarioId = idDoUsuario(quem);
+		try {
+			return escrita.execute(estado -> encerrarPeloAluno(usuarioId, tentativaId, agora));
+		}
+		catch (DataIntegrityViolationException ex) {
+			if (!Restricoes.ehUnicidade(ex, TentativaEvento.UK_TIPO)) {
+				throw ex;
+			}
+			// Quem gravou o evento por fora da trava já confirmou: lê-se o que ficou, numa transação NOVA.
+			LOG.warn("A tentativa {} já tinha o evento de encerramento.", tentativaId);
+			ResumoDaTentativa gravado = leitura.execute(estado -> resumo(
+					tentativas.buscarDoDono(tentativaId, usuarioId).orElseThrow(TentativaService::naoEncontrada)));
+			if (gravado.tentativa().emAndamento()) {
+				throw ex;
+			}
+			return gravado;
+		}
+	}
+
+	private ResumoDaTentativa encerrarPeloAluno(long usuarioId, UUID tentativaId, Instant agora) {
+		// PRIMEIRA leitura da transação.
+		Tentativa travada = tentativas.buscarDoDonoComTrava(tentativaId, usuarioId)
+				.orElseThrow(TentativaService::naoEncontrada);
+		if (travada.emAndamento()) {
+			if (tempo.vencida(travada, agora)) {
+				encerramento.expirar(travada, agora);
+			}
+			else {
+				encerramento.finalizar(travada, agora);
+			}
+		}
+		return resumo(travada);
+	}
+
+	private ResumoDaTentativa resumo(Tentativa tentativa) {
+		return new ResumoDaTentativa(tentativa, encerramento.pontuar(tentativa));
+	}
+
+	/**
+	 * O resultado da tentativa ENCERRADA (D209, D210), tudo pelo snapshot. Em andamento = 409 TENTATIVA_EM_ANDAMENTO, sem detalhes
+	 * e sem nada da prova. A que já venceu é expirada e gravada antes, como no GET, e então responde.
+	 */
+	@Transactional(propagation = Propagation.NEVER)
+	public ResultadoDaTentativa resultado(UsuarioAutenticado quem, UUID tentativaId) {
+		Instant agora = agora();
+		long usuarioId = idDoUsuario(quem);
+		Lido lido = leitura.execute(estado -> lerResultado(tentativaId, usuarioId));
+		if (lido.resultado() == null && tempo.vencida(lido.tentativa(), agora)) {
+			expirarSeVencida(tentativaId, usuarioId, agora);
+			lido = leitura.execute(estado -> lerResultado(tentativaId, usuarioId));
+		}
+		if (lido.resultado() == null) {
+			throw new ConflictException(CodigoErro.TENTATIVA_EM_ANDAMENTO, "A tentativa ainda está em andamento.");
+		}
+		return lido.resultado();
+	}
+
+	/** A tentativa, as respostas e o snapshot numa leitura só: um encerramento concorrente aparece inteiro ou não aparece. */
+	private Lido lerResultado(UUID tentativaId, long usuarioId) {
+		Tentativa tentativa = tentativas.buscarDoDono(tentativaId, usuarioId).orElseThrow(TentativaService::naoEncontrada);
+		if (tentativa.emAndamento()) {
+			return new Lido(tentativa, null);
+		}
+		List<TentativaQuestao> linhas = snapshot.buscarSnapshot(tentativa);
+		Map<Long, QuestaoVersao> versoes = questoes
+				.carregarVersoes(linhas.stream().map(linha -> linha.getVersao().getId()).toList()).stream()
+				.collect(Collectors.toMap(QuestaoVersao::getId, Function.identity()));
+		Map<Long, Resposta> salvas = respostas.buscarDaTentativa(tentativa).stream()
+				.collect(Collectors.toMap(resposta -> resposta.getQuestao().getId(), Function.identity()));
+		List<ResultadoDaTentativa.Item> itens = linhas.stream().map(linha -> {
+			QuestaoVersao versao = versoes.get(linha.getVersao().getId());
+			Resposta resposta = salvas.get(linha.getId());
+			return new ResultadoDaTentativa.Item(linha.getOrdem(), versao.getQuestao().getPublicId(),
+					resposta == null ? null : resposta.getAlternativa(), versao.getGabarito(),
+					resposta != null && resposta.isAcertou(), versao.getExplicacao());
+		}).toList();
+		return new Lido(tentativa, new ResultadoDaTentativa(tentativa.getNota(), encerramento.pontuar(tentativa), itens));
+	}
+
+	private record Lido(Tentativa tentativa, ResultadoDaTentativa resultado) {
+	}
+
 	/** Ordem (D201): a tentativa (404) → a questão no snapshot (404) → encerrada ou vencida (409) → teto do tempo (400) → grava. */
 	private Salvamento salvar(long usuarioId, UUID tentativaId, UUID questaoId, String alternativa, Long tempoGastoMs,
 			Instant agora) {

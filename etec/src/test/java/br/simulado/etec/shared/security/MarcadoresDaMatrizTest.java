@@ -113,6 +113,12 @@ class MarcadoresDaMatrizTest {
 			return criar("vencida");
 		}
 
+		@Override
+		public String tentativaEncerrada(String materiaId) {
+			assertThat(materiaId).startsWith("materia-");
+			return criar("encerrada");
+		}
+
 		List<String> tipos() {
 			return criacoes.stream().map(id -> id.substring(0, id.indexOf('-'))).toList();
 		}
@@ -235,6 +241,14 @@ class MarcadoresDaMatrizTest {
 		assertThat(resolvido).contains("tentativa-", "daquestao-").doesNotContain("{");
 		assertThat(fabrica.tipos()).containsExactly("materia", "tentativa", "daquestao", "alheia", "daquestao", "vencida",
 				"daquestao");
+	}
+
+	@Test
+	void deve_criar_a_tentativa_encerrada_como_recurso_proprio_so_com_a_materia() {
+		String resolvido = recursos.resolver("/api/v1/tentativas/{tentativaEncerradaId}/resultado");
+
+		assertThat(resolvido).contains("encerrada-").doesNotContain("{");
+		assertThat(fabrica.tipos()).containsExactly("materia", "encerrada");
 	}
 
 	// ----- falha rápida -----

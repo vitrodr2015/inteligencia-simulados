@@ -8,6 +8,8 @@ import br.simulado.etec.shared.exception.ErrorResponse;
 import br.simulado.etec.shared.security.UsuarioAutenticado;
 import br.simulado.etec.tentativas.dto.RespostaDaTentativaResponse;
 import br.simulado.etec.tentativas.dto.RespostaRequest;
+import br.simulado.etec.tentativas.dto.ResultadoResponse;
+import br.simulado.etec.tentativas.dto.TentativaFinalizadaResponse;
 import br.simulado.etec.tentativas.dto.TentativaRequest;
 import br.simulado.etec.tentativas.dto.TentativaResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -57,5 +59,30 @@ public interface TentativaControllerDocs {
 	ResponseEntity<RespostaDaTentativaResponse> responder(@Parameter(description = "Id público da tentativa (UUID).") UUID id,
 			@Parameter(description = "Id público da questão (UUID), como em questoes[].questaoId.") UUID questaoId,
 			RespostaRequest dados, @Parameter(hidden = true) UsuarioAutenticado quem);
+
+	@Operation(summary = "Finaliza a tentativa (só STUDENT)",
+			description = "Sem corpo. Vale o instante em que o pedido chegou: até o prazo mais a tolerância a tentativa encerra como FINALIZADA, com a nota das respostas salvas. Depois disso ela é encerrada como EXPIRADA, com finalizadaEm igual ao prazo, e a resposta continua sendo 200. Repetir devolve o mesmo corpo, sem recalcular nada. Não traz gabarito: a revisão está em /resultado.")
+	@ApiResponse(responseCode = "200", description = "A tentativa encerrada (status FINALIZADA ou EXPIRADA) e a contagem.",
+			content = @Content(schema = @Schema(implementation = TentativaFinalizadaResponse.class)))
+	@ApiResponse(responseCode = "400", description = "Id malformado.",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "TENTATIVA_NAO_ENCONTRADA (inclusive a de outro aluno).",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	ResponseEntity<TentativaFinalizadaResponse> finalizar(
+			@Parameter(description = "Id público da tentativa (UUID).") UUID id,
+			@Parameter(hidden = true) UsuarioAutenticado quem);
+
+	@Operation(summary = "Resultado e revisão da tentativa encerrada (só STUDENT)",
+			description = "Só depois de a tentativa estar FINALIZADA ou EXPIRADA. Traz o gabarito e a explicação de cada questão, pela versão fixada no início da tentativa: corrigir o gabarito depois não muda o resultado. Se o prazo (mais a tolerância) já passou, a tentativa é expirada e gravada antes de responder. Não é guardado em cache.")
+	@ApiResponse(responseCode = "200", description = "O resultado.",
+			content = @Content(schema = @Schema(implementation = ResultadoResponse.class)))
+	@ApiResponse(responseCode = "400", description = "Id malformado.",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "TENTATIVA_NAO_ENCONTRADA (inclusive a de outro aluno).",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "TENTATIVA_EM_ANDAMENTO: ainda não foi finalizada. Nada da prova sai nesta resposta.",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	ResponseEntity<ResultadoResponse> resultado(@Parameter(description = "Id público da tentativa (UUID).") UUID id,
+			@Parameter(hidden = true) UsuarioAutenticado quem);
 
 }

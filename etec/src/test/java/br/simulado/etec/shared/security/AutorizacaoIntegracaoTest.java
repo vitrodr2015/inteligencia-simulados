@@ -126,6 +126,13 @@ class AutorizacaoIntegracaoTest extends AbstractIntegrationTest {
 			}
 
 			@Override
+			public String tentativaEncerrada(String materiaId) {
+				String tentativa = tentativa(materiaId);
+				requisicaoComo(Papel.STUDENT).post("/api/v1/tentativas/" + tentativa + "/finalizar").then().statusCode(200);
+				return tentativa;
+			}
+
+			@Override
 			public String questaoPublicada(String materiaId) {
 				String prova = provaPublicada(materiaId);
 				return requisicaoComo(Papel.ADMIN).get("/api/v1/admin/questoes?provaId=" + prova).then().statusCode(200).extract()

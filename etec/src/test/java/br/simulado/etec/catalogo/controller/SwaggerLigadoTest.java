@@ -1,6 +1,9 @@
 package br.simulado.etec.catalogo.controller;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -66,6 +69,56 @@ class SwaggerLigadoTest {
 				.andExpect(jsonPath(listagem + ".parameters[?(@.example)]").isEmpty())
 				.andExpect(jsonPath(listagem + ".parameters[?(@.schema.example)]").isEmpty())
 				.andExpect(jsonPath("$.components.schemas.PaginaResponseMateriaResponse").exists());
+	}
+
+	/** O corpo do PUT de resposta tem um Optional por baixo (omitido é 400, null é em branco): o esquema tem de dizer isso. */
+	@Test
+	void deve_documentar_a_alternativa_da_resposta_como_obrigatoria_nula_e_de_a_a_e() throws Exception {
+		String corpo = "$.components.schemas.RespostaRequest";
+		mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+				.andExpect(jsonPath(corpo + ".required", hasItem("alternativa")))
+				.andExpect(jsonPath(corpo + ".required", not(hasItem("tempoGastoMs"))))
+				.andExpect(jsonPath(corpo + ".properties.alternativa.type", containsInAnyOrder("string", "null")))
+				.andExpect(jsonPath(corpo + ".properties.alternativa.pattern").value("^[A-E]$"))
+				.andExpect(jsonPath(corpo + ".properties.alternativa.description").isNotEmpty())
+				.andExpect(jsonPath(corpo + ".properties.tempoGastoMs.type", containsInAnyOrder("integer", "null")))
+				.andExpect(jsonPath(corpo + ".properties.tempoGastoMs.minimum").value(0))
+				// a saída: os dois podem ser null
+				.andExpect(jsonPath("$.components.schemas.RespostaDaTentativaResponse.properties.alternativa.type",
+						containsInAnyOrder("string", "null")))
+				.andExpect(jsonPath("$.components.schemas.RespostaDaTentativaResponse.properties.tempoGastoMs.type",
+						containsInAnyOrder("integer", "null")));
+	}
+
+	@Test
+	void deve_documentar_o_finalizar_e_o_resultado_com_os_status_que_o_codigo_devolve() throws Exception {
+		String finalizar = "$.paths['/api/v1/tentativas/{id}/finalizar'].post";
+		String resultado = "$.paths['/api/v1/tentativas/{id}/resultado'].get";
+		mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+				.andExpect(jsonPath(finalizar + ".responses.200").exists())
+				.andExpect(jsonPath(finalizar + ".responses.400").exists())
+				.andExpect(jsonPath(finalizar + ".responses.404").exists())
+				.andExpect(jsonPath(finalizar + ".responses.409").doesNotExist())
+				.andExpect(jsonPath(resultado + ".responses.200").exists())
+				.andExpect(jsonPath(resultado + ".responses.404").exists())
+				.andExpect(jsonPath(resultado + ".responses.409").exists())
+				.andExpect(jsonPath("$.components.schemas.TentativaFinalizadaResponse.properties.acertos").exists())
+				.andExpect(jsonPath("$.components.schemas.ResultadoResponse.properties.itens").exists())
+				.andExpect(jsonPath("$.components.schemas.ItemDoResultadoResponse.properties.gabarito").exists())
+				.andExpect(jsonPath("$.components.schemas.ItemDoResultadoResponse.properties.alternativaMarcada.type",
+						containsInAnyOrder("string", "null")));
+	}
+
+	/** O gabarito só existe no esquema do resultado: nenhuma outra saída do aluno o declara (D75). */
+	@Test
+	void deve_declarar_gabarito_explicacao_e_acerto_so_no_esquema_do_resultado() throws Exception {
+		for (String esquema : new String[] { "TentativaResponse", "QuestaoDaTentativaResponse", "RespostaDaTentativaResponse",
+				"TentativaFinalizadaResponse", "ResultadoResponse" }) {
+			for (String proibida : new String[] { "gabarito", "explicacao", "acertou", "correta" }) {
+				mockMvc.perform(get("/v3/api-docs"))
+						.andExpect(jsonPath("$.components.schemas." + esquema + ".properties." + proibida).doesNotExist());
+			}
+		}
 	}
 
 	@Test

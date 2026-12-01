@@ -16,14 +16,15 @@ import jakarta.validation.constraints.PositiveOrZero;
 public class RespostaRequest {
 
 	/** Nulo = a chave não veio; vazio = veio null (em branco). */
-	@Schema(description = "Obrigatória: de A a E, ou null para deixar em branco.", implementation = String.class,
-			nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
 	@NotNull(message = "A alternativa é obrigatória: de A a E, ou null para deixar em branco.")
 	private Optional<@Pattern(regexp = "[A-E]", message = "A letra deve ser A, B, C, D ou E.") String> alternativa;
 
 	@PositiveOrZero(message = "O tempo gasto não pode ser negativo.")
 	private Long tempoGastoMs;
 
+	/** A anotação fica no setter: o campo é privado e só ele aparece como propriedade para a documentação. */
+	@Schema(description = "Obrigatória: uma letra de A a E, ou null para deixar em branco. Omitir a chave dá 400.", type = "string",
+			nullable = true, pattern = "^[A-E]$", requiredMode = Schema.RequiredMode.REQUIRED)
 	public void setAlternativa(String letra) {
 		this.alternativa = Optional.ofNullable(letra);
 	}

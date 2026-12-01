@@ -18,11 +18,11 @@ D188 a D191 foram usadas na fatia 1; a numeração seguinte começa na D192. Mig
 | Q8 | A questão cujo subtópico foi desativado depois da publicação continua entrando em tentativas novas. | 2 | D194 |
 | Q9 | `tempoRestanteSegundos` arredonda para baixo e nunca é negativo. | 2 | D196 |
 | Q10 | A validação de forma (tipo, letra, não negativo) vem antes do 404; o teto de `tempoGastoMs`, depois do 404 e do 409. | 3 | D201 |
-| Q11 | `TENTATIVA_NAO_ENCONTRADA` (404, também para tentativa de outro usuário); `QUESTAO_NAO_ENCONTRADA`; `TENTATIVA_ENCERRADA` (409, um só código, motivo `FINALIZADA` ou `EXPIRADA` em `detalhes`); `TENTATIVA_EM_ANDAMENTO` para pedir o resultado antes de finalizar. | 2 a 4 | D195 (fatia 2), D201 e D202 (fatia 3); o 409 do resultado fica para a fatia 4 |
-| Q12 | Vale o instante de chegada: o relógio é lido uma vez, no início do serviço, antes de esperar a trava. Ver a limitação abaixo. | 3 (o serviço já nasce assim na 2) | D202 e seção 11 do contrato |
+| Q11 | `TENTATIVA_NAO_ENCONTRADA` (404, também para tentativa de outro usuário); `QUESTAO_NAO_ENCONTRADA`; `TENTATIVA_ENCERRADA` (409, um só código, motivo `FINALIZADA` ou `EXPIRADA` em `detalhes`); `TENTATIVA_EM_ANDAMENTO` para pedir o resultado antes de finalizar. | 2 a 4 | D195 (fatia 2), D201 e D202 (fatia 3), D210 (fatia 4: o 409 do resultado) |
+| Q12 | Vale o instante de chegada: o relógio é lido uma vez, no início do serviço, antes de esperar a trava. Ver a limitação abaixo. | 3 (o serviço já nasce assim na 2) | D202 e seção 11 do contrato; D206 (finalizar) |
 | Q13 | A tolerância é a propriedade `app.tentativas.tolerancia-segundos`, padrão 3, de 0 a 30, com guarda nos testes dos arquivos reais. | 2 (antecipada) | D198 |
 | Q14 | Reenviar a mesma resposta não grava nada (como o PUT de matéria, D62); resposta diferente: vale a última; `tempoGastoMs` menor que o salvo é aceito. | 3 | D203 |
-| Q15 | Gabarito corrigido e publicado depois não recalcula nenhuma tentativa (o acerto é gravado pela versão do snapshot). Retificação e anulada (D22) resolvem isso depois. | 3 | D203 |
+| Q15 | Gabarito corrigido e publicado depois não recalcula nenhuma tentativa (o acerto é gravado pela versão do snapshot). Retificação e anulada (D22) resolvem isso depois. | 3 | D203; D208 e D209 (fatia 4: o resultado) |
 | Q16 | A regra de nota deriva do programa da prova (ETEC), pela `ScoringStrategy`, sem coluna nova. | 2 (antecipada) | D198 |
 | Q17 | O histórico é um resumo: id, provaId, título, status, início, prazo, fim, acertos, nota e total de questões. Sem questões. | 6 | — |
 | Q18 | `POST /tentativas` expira a tentativa aberta já vencida e cria a nova; `GET /tentativas/{id}` também expira a vencida; a listagem expira só as vencidas do próprio usuário, numa transação curta antes de listar. | 2 (POST e GET); 6 (listagem) | D198 (POST e GET) |
@@ -46,6 +46,6 @@ D188 a D191 foram usadas na fatia 1; a numeração seguinte começa na D192. Mig
 1. Leitura de provas (feita).
 2. Iniciar, snapshot e ler a tentativa, com a expiração ao ler e ao iniciar.
 3. Salvar resposta, tempo e nota.
-4. Finalizar e resultado.
+4. Finalizar e resultado (feita: D206 a D210).
 5. Job de expiração.
 6. Histórico.

@@ -30,7 +30,8 @@ public final class MatrizDeAutorizacao {
 	public record Ctx(String materiaId, String subtopicoId, String materiaVaziaId, String provaId, String questaoId,
 			String provaCompletaId, String questaoPublicadaId, String questaoEmRevisaoId, String provaPublicadaId,
 			String tentativaId, String tentativaAlheiaId, String provaComTentativaId, String questaoDaTentativaId,
-			String questaoDaAlheiaId, String tentativaVencidaId, String questaoDaVencidaId, String idInexistente, String sufixo) {
+			String questaoDaAlheiaId, String tentativaVencidaId, String questaoDaVencidaId, String tentativaEncerradaId,
+			String idInexistente, String sufixo) {
 	}
 
 	/**
@@ -82,6 +83,24 @@ public final class MatrizDeAutorizacao {
 		linha(nome, "PUT", ROTA_DA_RESPOSTA,
 				c -> "/api/v1/tentativas/" + tentativa.apply(c) + "/respostas/" + questao.apply(c), c -> "{\"alternativa\":\"A\"}",
 				401, 403, student, 403);
+	}
+
+	private static final String ROTA_DE_FINALIZAR = "/api/v1/tentativas/{id}/finalizar";
+
+	private static final String ROTA_DO_RESULTADO = "/api/v1/tentativas/{id}/resultado";
+
+	/** Linha do POST de finalizar (sem corpo): só o STUDENT dono passa da autorização. */
+	private static void finalizar(String nome, Function<Ctx, String> tentativa, int student) {
+		linha(nome, "POST", ROTA_DE_FINALIZAR, c -> "/api/v1/tentativas/" + tentativa.apply(c) + "/finalizar", null, 401, 403,
+				student, 403);
+	}
+
+	/** Linhas do GET e do HEAD do resultado: só o STUDENT dono passa da autorização. */
+	private static void resultado(String nome, Function<Ctx, String> tentativa, int student) {
+		for (String metodo : new String[] { "GET", "HEAD" }) {
+			linha(nome, metodo, ROTA_DO_RESULTADO, c -> "/api/v1/tentativas/" + tentativa.apply(c) + "/resultado", null, 401, 403,
+					student, 403);
+		}
 	}
 
 	private static String edicaoDeProva(Ctx c) {
@@ -416,7 +435,7 @@ public final class MatrizDeAutorizacao {
 			linha("tentativa com id malformado", metodo, "/api/v1/tentativas/{id}", c -> "/api/v1/tentativas/abc", null, 401, 403,
 					400, 403);
 		}
-		// o histórico, o finalizar e o resultado ainda não existem; PUT, PATCH e DELETE de tentativa nunca vão existir
+		// o histórico ainda não existe; PUT, PATCH e DELETE de tentativa nunca vão existir
 		linha("GET na coleção de tentativas (o histórico ainda não existe)", "GET", null, c -> "/api/v1/tentativas", null, 401, 403,
 				403, 403);
 		for (String metodo : new String[] { "PUT", "PATCH", "DELETE" }) {
@@ -442,10 +461,30 @@ public final class MatrizDeAutorizacao {
 					c -> "/api/v1/tentativas/" + c.idInexistente() + "/respostas/" + c.idInexistente(),
 					metodo.equals("POST") || metodo.equals("PATCH") ? c -> "{}" : null, 401, 403, 403, 403);
 		}
-		linha("finalizar (ainda não existe)", "POST", null, c -> "/api/v1/tentativas/" + c.idInexistente() + "/finalizar", null, 401,
-				403, 403, 403);
-		linha("resultado (ainda não existe)", "GET", null, c -> "/api/v1/tentativas/" + c.idInexistente() + "/resultado", null, 401,
-				403, 403, 403);
+		// ----- finalizar (D206, D207): POST sem corpo, só do STUDENT dono; a vencida e a já encerrada também dão 200 -----
+		finalizar("finalizar a própria tentativa", c -> c.tentativaId(), 200);
+		finalizar("finalizar tentativa de outro aluno", c -> c.tentativaAlheiaId(), 404);
+		finalizar("finalizar tentativa inexistente", c -> c.idInexistente(), 404);
+		finalizar("finalizar tentativa vencida (expira e responde 200)", c -> c.tentativaVencidaId(), 200);
+		finalizar("finalizar tentativa já encerrada (repete o mesmo corpo)", c -> c.tentativaEncerradaId(), 200);
+		finalizar("finalizar com id malformado", c -> "abc", 400);
+		for (String metodo : new String[] { "GET", "PUT", "PATCH", "DELETE" }) {
+			linha(metodo + " em /tentativas/{id}/finalizar (não existe)", metodo, null,
+					c -> "/api/v1/tentativas/" + c.idInexistente() + "/finalizar",
+					metodo.equals("PUT") || metodo.equals("PATCH") ? c -> "{}" : null, 401, 403, 403, 403);
+		}
+		// ----- resultado (D209, D210): GET e HEAD, só do STUDENT dono; em andamento = 409 -----
+		resultado("resultado de tentativa encerrada", c -> c.tentativaEncerradaId(), 200);
+		resultado("resultado de tentativa vencida (expira e responde 200)", c -> c.tentativaVencidaId(), 200);
+		resultado("resultado de tentativa em andamento", c -> c.tentativaId(), 409);
+		resultado("resultado de tentativa de outro aluno", c -> c.tentativaAlheiaId(), 404);
+		resultado("resultado de tentativa inexistente", c -> c.idInexistente(), 404);
+		resultado("resultado com id malformado", c -> "abc", 400);
+		for (String metodo : new String[] { "POST", "PUT", "PATCH", "DELETE" }) {
+			linha(metodo + " em /tentativas/{id}/resultado (não existe)", metodo, null,
+					c -> "/api/v1/tentativas/" + c.idInexistente() + "/resultado",
+					metodo.equals("DELETE") ? null : c -> "{}", 401, 403, 403, 403);
+		}
 
 		// ----- sem regra = negado (D121): rota inexistente, método sem regra, actuator e /error -----
 		linha("GET em rota inexistente", "GET", null, c -> "/api/v1/nao-existe", null, 401, 403, 403, 403);
