@@ -18,6 +18,9 @@ Uma coleção por recurso, atualizada **a cada endpoint novo** (parte do "pronto
 3. Rode **na ordem** (Collection Runner ou uma a uma). Os `POST` guardam os ids nas variáveis da coleção (`materiaId` etc.) por script de teste, e cada coleção apaga o que criou no fim, para poder rodar de novo. Rode uma coleção por vez, com o banco sem matérias de mesmo nome (a do Subtópico cria Biologia, Inglês, Artes e Filosofia; a da Matéria cria Matemática, Física, Química, História, Geografia e outras).
 4. Para subir a aplicação no banco local: `SPRING_PROFILES_ACTIVE=local` (veja o `README.md` da raiz, seção "Banco local").
 
+## Rodar pelo newman (linha de comando)
+As coleções leem `baseUrl`, `adminEmail` e `adminSenha` com `pm.collectionVariables`, então um arquivo de ambiente do newman **não** os alimenta. Faça uma **cópia** da coleção, em uma pasta fora do repositório, com esses três valores preenchidos (a senha e o e-mail do ADMIN que você gerou para a subida), rode `npx newman run <copia>` e **apague a cópia** no fim. Nunca grave esses valores no arquivo do repositório. O relatório de uma rodada completa está em `etec/docs/verificacao-real-sprint3.md`. O limite de tentativas (5 falhas de signin por e-mail em 15 minutos) vale: uma pasta nova deve usar um usuário novo, e, se rodar a coleção `auth` de novo na mesma origem, espere o `Retry-After` se vier 429.
+
 ## Convenções
 - Nome do arquivo: `<recurso>.postman_collection.json`.
 - Requisições agrupadas em pastas por verbo, com a pasta "Limpeza" no fim.
