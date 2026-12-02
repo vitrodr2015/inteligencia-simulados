@@ -1,6 +1,8 @@
 package br.simulado.etec.catalogo.controller;
 
+import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -109,11 +111,50 @@ class SwaggerLigadoTest {
 						containsInAnyOrder("string", "null")));
 	}
 
+	/** D216, D217: a página e o item do histórico. O item tem EXATAMENTE os campos do resumo, e nenhum campo de prova, questão ou gabarito. */
+	@Test
+	void deve_documentar_o_historico_com_a_pagina_e_o_resumo_sem_campo_que_nao_seja_dele() throws Exception {
+		String rota = "$.paths['/api/v1/tentativas'].get";
+		String pagina = "$.components.schemas.PaginaResponseTentativaResumoResponse";
+		String resumo = "$.components.schemas.TentativaResumoResponse";
+		mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+				.andExpect(jsonPath(rota + ".responses.200").exists())
+				.andExpect(jsonPath(rota + ".responses.400").exists())
+				.andExpect(jsonPath(rota + ".responses.401").doesNotExist())
+				.andExpect(jsonPath(rota + ".responses.403").doesNotExist())
+				.andExpect(jsonPath(rota + ".parameters[?(@.name=='status')].description").isNotEmpty())
+				.andExpect(jsonPath(rota + ".parameters[?(@.name=='provaId')].description").isNotEmpty())
+				.andExpect(jsonPath(rota + ".parameters[?(@.name=='page')].description").isNotEmpty())
+				.andExpect(jsonPath(rota + ".parameters[?(@.name=='size')].description").isNotEmpty())
+				.andExpect(jsonPath(rota + ".parameters[?(@.name=='sort')].description").isNotEmpty())
+				.andExpect(jsonPath(rota + ".parameters[?(@.name=='requisicao')]").isEmpty())
+				.andExpect(jsonPath(rota + ".parameters[?(@.example)]").isEmpty())
+				// o envelope
+				.andExpect(jsonPath(pagina + ".properties", aMapWithSize(5)))
+				.andExpect(jsonPath(pagina + ".properties.conteudo.items['$ref']").value("#/components/schemas/TentativaResumoResponse"))
+				// o item: exatamente os dez campos do resumo
+				.andExpect(jsonPath(resumo + ".properties", aMapWithSize(10)))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("id")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("provaId")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("tituloDaProva")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("status")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("iniciadaEm")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("prazoEm")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("finalizadaEm")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("acertos")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("nota")))
+				.andExpect(jsonPath(resumo + ".properties", hasKey("total")))
+				.andExpect(jsonPath(resumo + ".properties.finalizadaEm.type", containsInAnyOrder("string", "null")))
+				.andExpect(jsonPath(resumo + ".properties.acertos.type", containsInAnyOrder("integer", "null")))
+				.andExpect(jsonPath(resumo + ".properties.nota.type", containsInAnyOrder("integer", "null")))
+				.andExpect(jsonPath(resumo + ".properties.total.type").value("integer"));
+	}
+
 	/** O gabarito só existe no esquema do resultado: nenhuma outra saída do aluno o declara (D75). */
 	@Test
 	void deve_declarar_gabarito_explicacao_e_acerto_so_no_esquema_do_resultado() throws Exception {
 		for (String esquema : new String[] { "TentativaResponse", "QuestaoDaTentativaResponse", "RespostaDaTentativaResponse",
-				"TentativaFinalizadaResponse", "ResultadoResponse" }) {
+				"TentativaFinalizadaResponse", "ResultadoResponse", "TentativaResumoResponse" }) {
 			for (String proibida : new String[] { "gabarito", "explicacao", "acertou", "correta" }) {
 				mockMvc.perform(get("/v3/api-docs"))
 						.andExpect(jsonPath("$.components.schemas." + esquema + ".properties." + proibida).doesNotExist());

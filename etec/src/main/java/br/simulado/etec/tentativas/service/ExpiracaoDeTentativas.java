@@ -76,6 +76,35 @@ public class ExpiracaoDeTentativas {
 		Instant agora = relogio.instant().truncatedTo(ChronoUnit.MILLIS);
 		List<Long> candidatas = leitura.execute(estado -> tentativas
 				.idsVencidas(tempo.limiteDosPrazosVencidos(agora), PageRequest.of(0, propriedades.lote())));
+		Resumo resumo = processar(candidatas, agora);
+		if (candidatas.isEmpty()) {
+			LOG.debug("Expiração de tentativas: nenhuma vencida.");
+		}
+		else {
+			LOG.info("Expiração de tentativas: {} candidatas, {} expiradas, {} puladas (já encerradas ou em uso) e {} falhas.",
+					resumo.candidatas(), resumo.expiradas(), resumo.puladas(), resumo.falhas());
+		}
+		return resumo;
+	}
+
+	/**
+	 * A varredura do PRÓPRIO usuário (Q18, D219): as vencidas DELE, com um instante único, a mesma regra, o mesmo {@link #expirarUma}
+	 * (uma transação curta por tentativa, com SKIP LOCKED) e o mesmo lote do job. Nunca toca em tentativa de outro usuário: o dono vai
+	 * na consulta dos ids. A que um pedido ao vivo segura é pulada, sem esperar.
+	 */
+	@Transactional(propagation = Propagation.NEVER)
+	public Resumo expirarVencidasDoUsuario(long usuarioId) {
+		Instant agora = relogio.instant().truncatedTo(ChronoUnit.MILLIS);
+		List<Long> candidatas = leitura.execute(estado -> tentativas.idsVencidasDoUsuario(usuarioId,
+				tempo.limiteDosPrazosVencidos(agora), PageRequest.of(0, propriedades.lote())));
+		Resumo resumo = processar(candidatas, agora);
+		LOG.debug("Expiração antes do histórico: {} candidatas, {} expiradas, {} puladas e {} falhas.", resumo.candidatas(),
+				resumo.expiradas(), resumo.puladas(), resumo.falhas());
+		return resumo;
+	}
+
+	/** Expira cada candidata na sua transação: a falha de uma vira contagem e log, e as outras seguem. */
+	private Resumo processar(List<Long> candidatas, Instant agora) {
 		int expiradas = 0;
 		int puladas = 0;
 		int falhas = 0;
@@ -93,15 +122,7 @@ public class ExpiracaoDeTentativas {
 				LOG.warn("Não foi possível expirar a tentativa {}; as outras seguem.", id, ex);
 			}
 		}
-		Resumo resumo = new Resumo(candidatas.size(), expiradas, puladas, falhas);
-		if (candidatas.isEmpty()) {
-			LOG.debug("Expiração de tentativas: nenhuma vencida.");
-		}
-		else {
-			LOG.info("Expiração de tentativas: {} candidatas, {} expiradas, {} puladas (já encerradas ou em uso) e {} falhas.",
-					resumo.candidatas(), resumo.expiradas(), resumo.puladas(), resumo.falhas());
-		}
-		return resumo;
+		return new Resumo(candidatas.size(), expiradas, puladas, falhas);
 	}
 
 	/**

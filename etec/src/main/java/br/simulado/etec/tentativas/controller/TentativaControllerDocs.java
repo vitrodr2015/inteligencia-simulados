@@ -5,19 +5,23 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 
 import br.simulado.etec.shared.exception.ErrorResponse;
+import br.simulado.etec.shared.paginacao.PaginaResponse;
 import br.simulado.etec.shared.security.UsuarioAutenticado;
 import br.simulado.etec.tentativas.dto.RespostaDaTentativaResponse;
 import br.simulado.etec.tentativas.dto.RespostaRequest;
 import br.simulado.etec.tentativas.dto.ResultadoResponse;
 import br.simulado.etec.tentativas.dto.TentativaFinalizadaResponse;
+import br.simulado.etec.tentativas.dto.TentativaResumoResponse;
 import br.simulado.etec.tentativas.dto.TentativaRequest;
 import br.simulado.etec.tentativas.dto.TentativaResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 
 /** Documentação OpenAPI da tentativa. O 401, o 500 e o 503 não são repetidos por rota. */
 @Tag(name = "Tentativas", description = "Tentativas do próprio aluno (só STUDENT; o ADMIN recebe 403).")
@@ -34,6 +38,19 @@ public interface TentativaControllerDocs {
 	@ApiResponse(responseCode = "409", description = "TENTATIVA_EM_ANDAMENTO: já há uma tentativa em andamento nessa prova (detalhes.tentativaId).",
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	ResponseEntity<TentativaResponse> iniciar(TentativaRequest dados, @Parameter(hidden = true) UsuarioAutenticado quem);
+
+	@Operation(summary = "Lista o histórico de tentativas do próprio aluno (só STUDENT)",
+			description = "Lista paginada, da mais recente para a mais antiga (empate pelo id interno, crescente), só das tentativas do próprio aluno: nenhuma de outro aluno aparece, nem nos totais. Cada item é um resumo, sem questões, gabarito nem explicação. Antes de listar, as tentativas vencidas DO PRÓPRIO aluno são expiradas e gravadas (nunca as de outros). A que um pedido em andamento segura nesse instante não é esperada: aparece como EM_ANDAMENTO nesta resposta. Em andamento, finalizadaEm, acertos e nota vêm nulos. Página além do fim devolve 200 com a lista vazia.")
+	@Parameter(name = "sort", in = ParameterIn.QUERY, description = "Ordenação no formato campo,direção (asc ou desc). Campo aceito: iniciadaEm (o nome do campo diferencia maiúsculas). Padrão: iniciadaEm,desc. Sem direção vale asc (D64). Um único sort por pedido: mais de um dá 400, e qualquer outro valor também.")
+	@ApiResponse(responseCode = "200", description = "Página de resumos de tentativa.")
+	@ApiResponse(responseCode = "400", description = "Parâmetro inválido: page, size, sort, status ou provaId (malformado). provaId de prova inexistente não é erro: dá lista vazia.",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	ResponseEntity<PaginaResponse<TentativaResumoResponse>> listar(
+			@Parameter(description = "Filtro por status: EM_ANDAMENTO, FINALIZADA ou EXPIRADA (maiúsculas). Outro valor dá 400.") String status,
+			@Parameter(description = "Filtro pela prova (UUID).") UUID provaId,
+			@Parameter(description = "Número da página, a partir de 0. Padrão 0. Negativo ou não numérico dá 400.") String page,
+			@Parameter(description = "Itens por página. Padrão 20, máximo 50 (valor maior é reduzido a 50). Zero, negativo ou não numérico dá 400.") String size,
+			@Parameter(hidden = true) HttpServletRequest requisicao, @Parameter(hidden = true) UsuarioAutenticado quem);
 
 	@Operation(summary = "Lê uma tentativa do próprio aluno (só STUDENT)",
 			description = "Questões do início, sem gabarito nem explicação. Se o prazo (mais a tolerância) já passou, a tentativa é expirada e gravada antes da resposta. A tentativa de outro aluno responde como a inexistente.")

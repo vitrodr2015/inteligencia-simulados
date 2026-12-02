@@ -187,6 +187,7 @@ public class SecurityConfig {
 					regras.requestMatchers(HttpMethod.POST, IMPORTACAO).hasAuthority(Authorities.ROLE_ADMIN);
 					// ----- só STUDENT (tentativas, D192) -----
 					regras.requestMatchers(HttpMethod.POST, TENTATIVA_INICIO).hasAuthority(Authorities.ROLE_STUDENT);
+					leitura(regras, TENTATIVA_INICIO, url -> url.hasAuthority(Authorities.ROLE_STUDENT));
 					leitura(regras, TENTATIVA_LEITURA, url -> url.hasAuthority(Authorities.ROLE_STUDENT));
 					regras.requestMatchers(HttpMethod.PUT, TENTATIVA_RESPOSTA).hasAuthority(Authorities.ROLE_STUDENT);
 					regras.requestMatchers(HttpMethod.POST, TENTATIVA_FINALIZAR).hasAuthority(Authorities.ROLE_STUDENT);

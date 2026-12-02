@@ -24,8 +24,8 @@ D188 a D191 foram usadas na fatia 1; a numeração seguinte começa na D192. Mig
 | Q14 | Reenviar a mesma resposta não grava nada (como o PUT de matéria, D62); resposta diferente: vale a última; `tempoGastoMs` menor que o salvo é aceito. | 3 | D203 |
 | Q15 | Gabarito corrigido e publicado depois não recalcula nenhuma tentativa (o acerto é gravado pela versão do snapshot). Retificação e anulada (D22) resolvem isso depois. | 3 | D203; D208 e D209 (fatia 4: o resultado) |
 | Q16 | A regra de nota deriva do programa da prova (ETEC), pela `ScoringStrategy`, sem coluna nova. | 2 (antecipada) | D198 |
-| Q17 | O histórico é um resumo: id, provaId, título, status, início, prazo, fim, acertos, nota e total de questões. Sem questões. | 6 | — |
-| Q18 | `POST /tentativas` expira a tentativa aberta já vencida e cria a nova; `GET /tentativas/{id}` também expira a vencida; a listagem expira só as vencidas do próprio usuário, numa transação curta antes de listar. | 2 (POST e GET); 6 (listagem) | D198 (POST e GET) |
+| Q17 | O histórico é um resumo: id, provaId, título, status, início, prazo, fim, acertos, nota e total de questões. Sem questões. | 6 | D217 e D218 (fatia 6) |
+| Q18 | `POST /tentativas` expira a tentativa aberta já vencida e cria a nova; `GET /tentativas/{id}` também expira a vencida; a listagem expira só as vencidas do próprio usuário, numa transação curta antes de listar. | 2 (POST e GET); 6 (listagem) | D198 (POST e GET), D219 (listagem, fatia 6) |
 | Q19 | Eventos: iniciada, finalizada e expirada. Sem "abandonado". | 2 | D199 |
 | Q20 | `DELETE /me` fica fora da Sprint 3 (junto com a migration da D92). O modelo só precisa permitir. | fora | — |
 | Q21 | Testes de tempo: deslocar as datas da tentativa por SQL no MySQL real e provar as fronteiras de milissegundo no teste de serviço com relógio fixo. Sem contexto Spring novo. | 2 em diante | — |
@@ -48,7 +48,7 @@ D188 a D191 foram usadas na fatia 1; a numeração seguinte começa na D192. Mig
 3. Salvar resposta, tempo e nota.
 4. Finalizar e resultado (feita: D206 a D210).
 5. Job de expiração (feita: D211 a D215).
-6. Histórico.
+6. Histórico (feita: D216 a D220).
 
 ## Esclarecimentos de registro (fatia 5)
 

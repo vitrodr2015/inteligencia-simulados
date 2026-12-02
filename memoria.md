@@ -278,6 +278,17 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Limitação da Q12 para o job:** registrada na seção 11 (D215).
 - Suíte: 3393 → 3460 (suíte do meio e final).
 
+### Sprint 3, fatia 6 (histórico de tentativas), branch `feature/s5-6-historico`
+
+- ✅ **Implementado (D216 a D220):** `GET /tentativas` (e HEAD), só STUDENT; sem migration. **Fecha a Sprint 3** (as fatias 1 a 6 estão prontas; o `DELETE /me` ficou fora, Q20).
+- **Item = resumo (Q17):** o acerto de quem está EM_ANDAMENTO NÃO sai (`acertos`, `nota` e `finalizadaEm` nulos): como o acerto é derivado das respostas salvas, mostrá-lo revelaria o acerto antes do resultado (D75). O mapper é quem esconde.
+- **Sem N+1:** uma consulta agrupada (`TentativaQuestaoRepository.contarDasTentativas`) para a página inteira; o teste conta as instruções do Hibernate com 1 e com 6 itens, e elas são iguais. A página vem com a prova junto (`@EntityGraph`).
+- **Q18:** `ExpiracaoDeTentativas.expirarVencidasDoUsuario` reusa o `expirarUma` do job (mesma regra, uma transação por tentativa, `SKIP LOCKED`): a tentativa ocupada é pulada e aparece em andamento (limitação na seção 11). A consulta dos ids leva o dono, então nunca expira tentativa de outro usuário.
+- **Dono na consulta:** o dono é a primeira condição do `Specification`, antes dos filtros; o filtro por prova não o substitui.
+- **Ordem:** `iniciadaEm,desc` com desempate pelo id crescente (D93); o MySQL ordena em memória só as tentativas do aluno (EXPLAIN com 16 mil tentativas de um aluno só: `Using filesort`); índice com `iniciada_em` decrescente fica para se um aluno chegar a milhares.
+- **Teste:** o gabarito corrigido depois não muda os acertos do histórico (snapshot); o Postman perdeu o item "o histórico ainda não existe" (a rota existe) e ganhou a pasta "Histórico".
+- Suíte: 3460 → 3562 (suíte do meio e final).
+
 ## Pendências
 
 - **EXPOSTO até o Módulo 17 (rodar só em localhost, aviso no `README.md`):** não há HTTPS nem HSTS, nem proxy confiável atrás de balanceador, nem deploy. O Módulo 13A fechou o limite de tentativas e o 13B fechou o refresh (guardado e rotacionado), o logout e a troca de senha. O Módulo 11 fechou: a escrita do catálogo é só ADMIN, o STUDENT só vê ativos, GUARDIAN não faz nada, rota nova nasce negada e o CORS é por lista. O admin nasce no bootstrap (Módulo 12).
