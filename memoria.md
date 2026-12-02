@@ -78,7 +78,7 @@ Nunca colocar valor sensível aqui; usar marcadores (`<senha>`, `<IP>`).
 - **Nenhum defeito real da API e nenhuma divergência do contrato.** Só duas falhas de COLEÇÃO, já corrigidas: a pasta "Troca de senha" da `auth` reaproveitava o e-mail que já tinha 5 falhas de signin (429 do limite real, D128), e o PUT "responder depois de finalizar" da `tentativa` estava sem corpo e sem `Content-Type` (415).
 - **A regra do Postman agora tem registro:** as coleções são rodadas contra a aplicação real, e não só escritas a partir de chamadas isoladas. As coleções leem `adminEmail`, `adminSenha` e `baseUrl` com `pm.collectionVariables`, então o newman precisa de uma **cópia** com esses valores (fora do repositório, apagada no fim). A rotina está em "Como repetir" no relatório; vale repeti-la no fim de cada sprint.
 - **Limite de tentativas:** o contador de signin é por e-mail e origem (5 em 15 minutos) e fica no banco: coleção que repete falhas de signin do mesmo e-mail leva 429 mesmo com a senha certa. Use um usuário novo por pasta.
-- **Observação:** o log mostra 6 avisos `HV000271` do Hibernate Validator (`@Valid` num `java.util.List`, depreciado): limpar numa próxima chore.
+- ✅ Os 6 avisos `HV000271` do Hibernate Validator (`@Valid` num `java.util.List`) foram tratados na chore `chore/limpezas-pequenas`: eram 2 declarações (`alternativas` em `QuestaoRequest` e `QuestaoAtualizacaoRequest`), e o `@Valid` foi para o tipo do elemento (`List<@Valid AlternativaRequest>`). A validação dos itens continua (14 testes caem sem a anotação). Regra: em lista, a anotação de cascata vai no elemento.
 
 ## Estado
 

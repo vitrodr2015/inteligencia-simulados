@@ -61,8 +61,7 @@ public record QuestaoRequest(
 		@Schema(description = "Exatamente 5 alternativas, com as letras A a E, cada uma uma vez e em qualquer ordem.")
 		@NotNull(message = "As alternativas são obrigatórias.")
 		@AlternativasValidas
-		@Valid
-		List<AlternativaRequest> alternativas,
+		List<@Valid AlternativaRequest> alternativas,
 
 		@Schema(description = "Letra do gabarito (A a E), opcional no cadastro; obrigatória só para publicar.")
 		@Pattern(regexp = "[A-E]", message = "O gabarito deve ser A, B, C, D ou E.")
