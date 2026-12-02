@@ -1,0 +1,53 @@
+# Sprint 4 (PWA básico): respostas aprovadas
+
+Decisões do responsável para as dúvidas Q1 a Q22 do plano da Sprint 4 (React + Vite + TypeScript, PWA). **Valem como decisão aprovada.** O contrato (`contrato-api-fase1.md`) cita este arquivo; o que cada fatia implementa ganha número (D...) na própria fatia.
+
+A fatia 0 (backend antes do front) usou D221 a D225; a numeração seguinte começa na **D226**. Nenhuma migration na fatia 0.
+
+## Respostas
+
+| Q | Resposta aprovada | Fatia | Onde virou decisão |
+|---|---|---|---|
+| Q1 | Monorepo: a pasta `web/` fica ao lado de `etec/`. | 1 | |
+| Q2 | Um só `ci.yml` com dois jobs sempre executados: o atual, intacto ("Build e testes"), e o `web`, que decide por dentro se trabalha. Incluir o `web` no ruleset só depois de uma semana estável (decisão do usuário). | 1 | |
+| Q3 | npm; Node LTS em `.nvmrc` e `engines` (conferir qual é LTS na data); o `CLAUDE.md` ganha as regras do front como primeira ação da fatia 1. | 1 | |
+| Q4 | Access token em memória; refresh token em IndexedDB; apagar no logout e no 401 `TOKEN_INVALIDO`. Cookie `HttpOnly` fica como decisão da fase 2. Não existe armazenamento em JS à prova de XSS: a defesa real é CSP estrita, renderização segura das questões e as proteções da API. O refresh dura 24 h e isso será revisto depois do beta. | 2 | |
+| Q5 | Janela de cerca de 30 s (configurável) em que o reuso do refresh recém-rotacionado emite par novo, sem revogação em massa; passada a janela, o reuso revoga tudo (D134). No front, um só refresh por vez entre as abas (Web Locks, com releitura do IndexedDB). **Mudança de segurança:** plano antes, depois parada e suítes completas. | plano próprio; depois da fatia 0 | plano escrito antes do código; vira D... na implementação |
+| Q6 | `openapi-typescript` + `openapi-fetch`; instantâneo versionado `etec/docs/openapi.json`; teste no backend que falha quando a API muda sem o instantâneo; o job `web` roda `api:gen` e falha se o cliente não estiver em dia. | 0 e 1 | D225 |
+| Q7 | Expor o `Date` no CORS. O cronômetro usa o `tempoRestanteSegundos` e o deslocamento do servidor; o servidor continua decidindo pelo instante de chegada. | 0 e 4 | D221 |
+| Q8 | Guardar a tentativa ativa (questões sem gabarito e respostas) no IndexedDB para reabrir offline; apagar ao encerrar e no logout, com aviso em "Sair" se houver pendentes. | 5 | |
+| Q9 | "Marcar para revisar" só local, por tentativa, sem sincronizar. | 4 | |
+| Q10 | Atualização do service worker por pedido (`prompt`), nunca durante a prova, sem `skipWaiting` automático. | 7 | |
+| Q11 | Não cachear imagens das questões (pré-carregar ao abrir a prova). | 7 | |
+| Q12 | Fila com coalescência por questão e uma requisição por questão em voo. | 5 | |
+| Q13 | Bloqueio brando de uma aba por prova (Web Locks) com "usar esta aba". | 5 | |
+| Q14 | Em 0:00 a tela trava a entrada, envia a fila e chama `finalizar`. A tolerância de 3 s é folga de rede. A resposta que só chega depois de prazo mais tolerância se perde (o servidor decide por instante de chegada), e a tela avisa antes e depois. | 4 e 5 | |
+| Q15 | Android: depuração USB do Chrome com `adb reverse` (sem expor nada). iPhone: túnel temporário com banco descartável, dados fictícios, credenciais aleatórias e origem CORS só do front de teste, derrubado depois. Nunca dados reais de menores antes do Módulo 17. | fechamento | |
+| Q16 | A Sprint entrega CSP e cabeçalhos como arquivo de configuração neutro, testado no `vite preview`; o host (Módulo 17) só os aplica. | 7 | |
+| Q17 | Semente por script (`web/e2e/seed.ts`) pela API, com conteúdo FICTÍCIO versionado. O conteúdo REAL das questões fica FORA do repositório (que é público). | 8 | |
+| Q18 | **Pendente:** o usuário diz se tem Android e iPhone. | fechamento | |
+| Q19 | Textos em pt-BR num único arquivo, sem i18n. | 1 | |
+| Q20 | Dependências aprovadas (cada uma justificada no PR da fatia 1; versões conferidas na instalação). Runtime: `react`, `react-dom`, `react-router`, `@tanstack/react-query`, `openapi-fetch`, `idb`, `workbox-window` (via `vite-plugin-pwa`). Dev: `vite`, `typescript`, `vitest`, `@testing-library/*`, `msw`, `@playwright/test`, `@axe-core/playwright`, `eslint`, `prettier`, `openapi-typescript`. CSS Modules. **SEM DOMPurify:** o texto das questões vira elementos React por conversor próprio das seis tags (`b u i sup sub br`), escapando o resto, nunca `dangerouslySetInnerHTML`. | 1 e 4 | |
+| Q21 | Ficam fora da Sprint 4, registrados como bloqueios do beta: recuperação de senha, `DELETE /me`, verificação de e-mail, decisão jurídica sobre menores (D24), texto alternativo de imagem. | | |
+| Q22 | Rever os limites por origem (turma atrás do mesmo IP) no Módulo 17, com o proxy confiável. | | |
+
+## Ordem das fatias
+
+0 backend antes do front, 1 esqueleto do `web/`, 2 autenticação, 3 lista de provas e iniciar, 4 tela da prova, 5 fila offline, 6 resultado e histórico, 7 PWA, 8 E2E contra a API real. **Paradas em 0, 1, 2, 4, 5, 7 e 8.**
+
+## O que a fatia 0 fez (backend)
+
+| Item | Decisão |
+|---|---|
+| `required` correto nos esquemas de resposta do OpenAPI, confrontado com o JSON real por teste | D223 |
+| Erros 401, 403, 429 e 503 documentados com o `ErrorResponse` (sem inventar status) | D224 |
+| `Date` exposto no CORS (Q7) | D221 |
+| `Cache-Control: no-store`: medido na aplicação real, já vale em TODAS as respostas; o que faltava era a garantia, agora um teste | D222 |
+| Instantâneo `etec/docs/openapi.json`, teste de defasagem, `operationId` estável e a regra "toda mudança de API atualiza o instantâneo no mesmo PR" | D225 |
+| Texto do contrato: a linha do `POST /tentativas` (o stub libera o ADMIN, mas a rota é só do STUDENT, D192) e o "ETEC até a prova ter programa" velho | contrato, seção 6 |
+
+## Mudanças de teste que esta fatia exigiu
+
+- `SwaggerLigadoTest`: 21 asserções que diziam que 401 e 403 **não** estavam no OpenAPI passaram a dizer que **estão** (D224). É a inversão de uma decisão da Sprint 2 (documentar só o que o código da rota devolve), por escolha do responsável; o teste novo `deve_documentar_401_403_429_e_503_...` cobre o que ficou e o que não deve existir (por exemplo 403 em rota pública e 429 em leitura).
+- `CorsTest` e `CorsPropertiesTest`: a lista exata de cabeçalhos expostos passou de `Location, Retry-After` para `Location, Retry-After, Date`.
+- Os dois testes novos do OpenAPI (`OpenApiRespostasReaisIntegracaoTest` e `OpenApiInstantaneoIntegracaoTest`) precisam do `/v3/api-docs` ligado e usam **um segundo contexto**, com `springdoc.api-docs.enabled=true` (o mesmo para os dois, então um só contexto a mais). Não dá para ligar no contexto compartilhado: o `AutorizacaoIntegracaoTest` prova que `/v3/api-docs` e `/swagger-ui` são NEGADOS na configuração padrão, como em produção.

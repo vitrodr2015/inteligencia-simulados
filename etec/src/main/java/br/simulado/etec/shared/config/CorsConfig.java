@@ -20,7 +20,7 @@ import br.simulado.etec.shared.security.SecurityErrorWriter;
 /**
  * CORS (contrato, D100 e D123). As origens vêm só de {@code app.cors.allowed-origins}; vazia = sem CORS (nenhuma
  * configuração registrada). Métodos GET, POST, PUT, PATCH, DELETE e OPTIONS; cabeçalhos Authorization e Content-Type;
- * SEM credenciais; Max-Age de 3600 s; {@code Location} e {@code Retry-After} expostos (D180). Em produção (perfil {@link Perfis#PRODUCAO}) só origens https: a
+ * SEM credenciais; Max-Age de 3600 s; {@code Location}, {@code Retry-After} e {@code Date} expostos (D180, D221). Em produção (perfil {@link Perfis#PRODUCAO}) só origens https: a
  * aplicação não sobe com http.
  *
  * <p>O {@link CorsFilter} é um bean chamado {@code corsFilter} e fica DESLIGADO como filtro do servlet: quem o aplica é o
@@ -38,8 +38,12 @@ public class CorsConfig {
 
 	static final List<String> CABECALHOS_PERMITIDOS = List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE);
 
-	/** O que o front em outra origem consegue LER: o endereço do recurso criado e a espera do 429 e do 503 (D180). */
-	static final List<String> CABECALHOS_EXPOSTOS = List.of(HttpHeaders.LOCATION, HttpHeaders.RETRY_AFTER);
+	/**
+	 * O que o front em outra origem consegue LER: o endereço do recurso criado e a espera do 429 e do 503 (D180) e a hora do
+	 * servidor, o {@code Date} que o Tomcat põe em toda resposta (D221): é com ela que o cronômetro da prova corrige um relógio de
+	 * aparelho errado a cada resposta. O {@code Date} NÃO é um cabeçalho liberado por padrão no CORS; sem esta linha o navegador o esconde.
+	 */
+	static final List<String> CABECALHOS_EXPOSTOS = List.of(HttpHeaders.LOCATION, HttpHeaders.RETRY_AFTER, HttpHeaders.DATE);
 
 	@Bean
 	public CorsConfigurationSource corsConfigurationSource(CorsProperties propriedades, Environment ambiente) {

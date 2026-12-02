@@ -35,28 +35,28 @@ public record QuestaoResponse(
 		@Schema(description = "Id público do subtópico (da versão).")
 		UUID subtopicoId,
 
-		@Schema(description = "Texto de apoio, ou nulo.")
+		@Schema(description = "Texto de apoio, ou nulo.", nullable = true)
 		String textoApoio,
 
-		@Schema(description = "Grupo do texto de apoio, ou nulo.")
+		@Schema(description = "Grupo do texto de apoio, ou nulo.", nullable = true)
 		Integer grupoApoio,
 
 		@Schema(description = "Enunciado.")
 		String enunciado,
 
-		@Schema(description = "Endereço da imagem, ou nulo.")
+		@Schema(description = "Endereço da imagem, ou nulo.", nullable = true)
 		String imagemUrl,
 
 		@Schema(description = "As 5 alternativas, de A a E.")
 		List<AlternativaResponse> alternativas,
 
-		@Schema(description = "Letra do gabarito, ou nulo se ainda não aplicado.")
+		@Schema(description = "Letra do gabarito, ou nulo se ainda não aplicado.", nullable = true)
 		String gabarito,
 
-		@Schema(description = "Dificuldade, ou nulo.")
+		@Schema(description = "Dificuldade, ou nulo.", nullable = true)
 		Dificuldade dificuldade,
 
-		@Schema(description = "Explicação, ou nula.")
+		@Schema(description = "Explicação, ou nula.", nullable = true)
 		String explicacao,
 
 		@Schema(description = "RASCUNHO, PUBLICADA ou ARQUIVADA. Toda questão nasce em RASCUNHO.")

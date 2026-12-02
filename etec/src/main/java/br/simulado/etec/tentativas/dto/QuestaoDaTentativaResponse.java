@@ -26,12 +26,15 @@ public record QuestaoDaTentativaResponse(
 		@Schema(description = "Versão fixada no início da tentativa.")
 		int versao,
 
+		@Schema(nullable = true)
 		String textoApoio,
 
+		@Schema(nullable = true)
 		Integer grupoApoio,
 
 		String enunciado,
 
+		@Schema(nullable = true)
 		String imagemUrl,
 
 		@Schema(description = "As cinco alternativas, de A a E.")

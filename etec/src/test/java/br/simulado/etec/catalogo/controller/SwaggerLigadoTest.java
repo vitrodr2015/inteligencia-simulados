@@ -44,14 +44,14 @@ class SwaggerLigadoTest {
 	}
 
 	@Test
-	void deve_documentar_so_os_status_que_o_codigo_devolve_hoje() throws Exception {
+	void deve_documentar_os_status_da_rota_e_os_da_cadeia_de_seguranca() throws Exception {
 		mockMvc.perform(get("/v3/api-docs"))
 				.andExpect(jsonPath("$.paths['/api/v1/materias'].post.responses.201").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/materias'].post.responses.400").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/materias'].post.responses.409").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/materias/{id}'].delete.responses.204").exists())
-				.andExpect(jsonPath("$.paths['/api/v1/materias/{id}'].get.responses.401").doesNotExist())
-				.andExpect(jsonPath("$.paths['/api/v1/materias/{id}'].get.responses.403").doesNotExist());
+				.andExpect(jsonPath("$.paths['/api/v1/materias/{id}'].get.responses.401").exists())
+				.andExpect(jsonPath("$.paths['/api/v1/materias/{id}'].get.responses.403").exists());
 	}
 
 	@Test
@@ -60,8 +60,8 @@ class SwaggerLigadoTest {
 		mockMvc.perform(get("/v3/api-docs"))
 				.andExpect(jsonPath(listagem + ".responses.200").exists())
 				.andExpect(jsonPath(listagem + ".responses.400").exists())
-				.andExpect(jsonPath(listagem + ".responses.401").doesNotExist())
-				.andExpect(jsonPath(listagem + ".responses.403").doesNotExist())
+				.andExpect(jsonPath(listagem + ".responses.401").exists())
+				.andExpect(jsonPath(listagem + ".responses.403").exists())
 				.andExpect(jsonPath(listagem + ".parameters[?(@.name=='nome')].description").isNotEmpty())
 				.andExpect(jsonPath(listagem + ".parameters[?(@.name=='ativo')].description").isNotEmpty())
 				.andExpect(jsonPath(listagem + ".parameters[?(@.name=='page')].description").isNotEmpty())
@@ -120,8 +120,8 @@ class SwaggerLigadoTest {
 		mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
 				.andExpect(jsonPath(rota + ".responses.200").exists())
 				.andExpect(jsonPath(rota + ".responses.400").exists())
-				.andExpect(jsonPath(rota + ".responses.401").doesNotExist())
-				.andExpect(jsonPath(rota + ".responses.403").doesNotExist())
+				.andExpect(jsonPath(rota + ".responses.401").exists())
+				.andExpect(jsonPath(rota + ".responses.403").exists())
 				.andExpect(jsonPath(rota + ".parameters[?(@.name=='status')].description").isNotEmpty())
 				.andExpect(jsonPath(rota + ".parameters[?(@.name=='provaId')].description").isNotEmpty())
 				.andExpect(jsonPath(rota + ".parameters[?(@.name=='page')].description").isNotEmpty())
@@ -192,8 +192,8 @@ class SwaggerLigadoTest {
 				.andExpect(jsonPath("$.paths['/api/v1/subtopicos/{id}'].put.responses.409").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/subtopicos/{id}'].delete.responses.204").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/subtopicos/{id}/enable'].patch.responses.409").exists())
-				.andExpect(jsonPath("$.paths['/api/v1/subtopicos/{id}'].get.responses.401").doesNotExist())
-				.andExpect(jsonPath("$.paths['/api/v1/subtopicos/{id}'].get.responses.403").doesNotExist());
+				.andExpect(jsonPath("$.paths['/api/v1/subtopicos/{id}'].get.responses.401").exists())
+				.andExpect(jsonPath("$.paths['/api/v1/subtopicos/{id}'].get.responses.403").exists());
 	}
 
 	@Test
@@ -236,8 +236,8 @@ class SwaggerLigadoTest {
 				.andExpect(jsonPath("$.paths['/api/v1/provas/{id}'].get.responses.200").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/provas/{id}'].get.responses.400").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/provas/{id}'].get.responses.404").exists())
-				.andExpect(jsonPath("$.paths['/api/v1/provas/{id}'].get.responses.401").doesNotExist())
-				.andExpect(jsonPath("$.paths['/api/v1/provas/{id}'].get.responses.403").doesNotExist())
+				.andExpect(jsonPath("$.paths['/api/v1/provas/{id}'].get.responses.401").exists())
+				.andExpect(jsonPath("$.paths['/api/v1/provas/{id}'].get.responses.403").exists())
 				.andExpect(jsonPath("$.components.schemas.ProvaResponse").exists())
 				.andExpect(jsonPath("$.components.schemas.ProvaResponse.properties.programa").doesNotExist())
 				.andExpect(jsonPath("$.components.schemas.ProvaResponse.properties.quantidadeQuestoes").exists())
@@ -262,8 +262,8 @@ class SwaggerLigadoTest {
 			for (String codigo : new String[] { "200", "400", "404", "409" }) {
 				documento.andExpect(jsonPath(operacao + ".responses." + codigo).exists());
 			}
-			documento.andExpect(jsonPath(operacao + ".responses.401").doesNotExist())
-					.andExpect(jsonPath(operacao + ".responses.403").doesNotExist())
+			documento.andExpect(jsonPath(operacao + ".responses.401").exists())
+					.andExpect(jsonPath(operacao + ".responses.403").exists())
 					.andExpect(jsonPath(operacao + ".responses.201").doesNotExist());
 		}
 		documento
@@ -283,7 +283,7 @@ class SwaggerLigadoTest {
 		for (String codigo : new String[] { "200", "400", "404", "409" }) {
 			documento.andExpect(jsonPath(publicar + ".responses." + codigo).exists());
 		}
-		documento.andExpect(jsonPath(publicar + ".responses.401").doesNotExist())
+		documento.andExpect(jsonPath(publicar + ".responses.401").exists())
 				.andExpect(jsonPath(publicar + ".requestBody").doesNotExist());
 		for (br.simulado.etec.catalogo.service.QuestaoService.MotivoDePendencia motivo : br.simulado.etec.catalogo.service.QuestaoService.MotivoDePendencia
 				.values()) {
@@ -318,8 +318,8 @@ class SwaggerLigadoTest {
 				.andExpect(jsonPath("$.paths['/api/v1/admin/questoes/{id}'].get.responses.400").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/admin/questoes/{id}'].get.responses.404").exists())
 				.andExpect(jsonPath("$.paths['/api/v1/admin/questoes/{id}'].get.parameters[?(@.name=='versao')].description").isNotEmpty())
-				.andExpect(jsonPath("$.paths['/api/v1/admin/questoes/{id}'].get.responses.401").doesNotExist())
-				.andExpect(jsonPath("$.paths['/api/v1/admin/questoes/{id}'].get.responses.403").doesNotExist())
+				.andExpect(jsonPath("$.paths['/api/v1/admin/questoes/{id}'].get.responses.401").exists())
+				.andExpect(jsonPath("$.paths['/api/v1/admin/questoes/{id}'].get.responses.403").exists())
 				.andExpect(jsonPath("$.components.schemas.QuestaoResponse").exists())
 				.andExpect(jsonPath("$.components.schemas.QuestaoResponse.properties.programa").doesNotExist())
 				.andExpect(jsonPath("$.components.schemas.QuestaoResponse.properties.tipo").doesNotExist())
@@ -336,8 +336,8 @@ class SwaggerLigadoTest {
 				.andExpect(jsonPath(listagem + ".responses.200").exists())
 				.andExpect(jsonPath(listagem + ".responses.400").exists())
 				.andExpect(jsonPath(listagem + ".responses.404").doesNotExist())
-				.andExpect(jsonPath(listagem + ".responses.401").doesNotExist())
-				.andExpect(jsonPath(listagem + ".responses.403").doesNotExist())
+				.andExpect(jsonPath(listagem + ".responses.401").exists())
+				.andExpect(jsonPath(listagem + ".responses.403").exists())
 				.andExpect(jsonPath(listagem + ".parameters[?(@.name=='provaId')].description").isNotEmpty())
 				.andExpect(jsonPath(listagem + ".parameters[?(@.name=='subtopicoId')].description").isNotEmpty())
 				.andExpect(jsonPath(listagem + ".parameters[?(@.name=='status')].description").isNotEmpty())
@@ -359,8 +359,8 @@ class SwaggerLigadoTest {
 				.andExpect(jsonPath(importacao + ".responses.409").exists())
 				.andExpect(jsonPath(importacao + ".responses.413").exists())
 				.andExpect(jsonPath(importacao + ".responses.201").doesNotExist())
-				.andExpect(jsonPath(importacao + ".responses.401").doesNotExist())
-				.andExpect(jsonPath(importacao + ".responses.403").doesNotExist())
+				.andExpect(jsonPath(importacao + ".responses.401").exists())
+				.andExpect(jsonPath(importacao + ".responses.403").exists())
 				.andExpect(jsonPath("$.components.schemas.ImportacaoRequest.properties.provaId").exists())
 				.andExpect(jsonPath("$.components.schemas.ImportacaoRequest.properties.questoes.maxItems").value(100))
 				.andExpect(jsonPath("$.components.schemas.ImportacaoResponse.properties.questoesIgnoradas").exists());
@@ -384,7 +384,7 @@ class SwaggerLigadoTest {
 			documento.andExpect(jsonPath(publicar + ".responses." + codigo).exists());
 		}
 		for (String rota : new String[] { versoes, publicar }) {
-			documento.andExpect(jsonPath(rota + ".responses.401").doesNotExist())
+			documento.andExpect(jsonPath(rota + ".responses.401").exists())
 					.andExpect(jsonPath(rota + ".requestBody").doesNotExist());
 		}
 		documento.andExpect(jsonPath(versoes + ".responses.200").doesNotExist())
@@ -406,7 +406,7 @@ class SwaggerLigadoTest {
 				documento.andExpect(jsonPath(rota + ".responses." + codigo).exists());
 			}
 			documento.andExpect(jsonPath(rota + ".responses.200").doesNotExist())
-					.andExpect(jsonPath(rota + ".responses.401").doesNotExist())
+					.andExpect(jsonPath(rota + ".responses.401").exists())
 					.andExpect(jsonPath(rota + ".requestBody").doesNotExist());
 		}
 		for (String codigo : new String[] { "QUESTAO_SEM_RASCUNHO", "PROVA_NAO_EDITAVEL" }) {
@@ -416,6 +416,42 @@ class SwaggerLigadoTest {
 		for (String codigo : new String[] { "PROVA_NAO_EDITAVEL", "PROVA_COM_QUESTOES_PUBLICADAS" }) {
 			documento.andExpect(jsonPath(prova + ".responses.409.description")
 					.value(org.hamcrest.Matchers.containsString(codigo)));
+		}
+	}
+
+	/**
+	 * Sprint 4, fatia 0 (D224): o front gera o cliente do OpenAPI, então os erros que a API devolve de verdade estão nele, todos com
+	 * o ErrorResponse: 401 e 403 (cadeia de segurança) em toda rota autenticada, 429 só nas rotas com limite de tentativas, 503
+	 * RECURSO_OCUPADO com Retry-After em toda rota que usa o banco. Nada é documentado onde a rota não o devolve.
+	 */
+	@Test
+	void deve_documentar_401_403_429_e_503_com_o_error_response_so_nas_rotas_que_os_devolvem() throws Exception {
+		String erro = "#/components/schemas/ErrorResponse";
+		var documento = mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+
+		String leitura = "$.paths['/api/v1/materias/{id}'].get";
+		for (String codigo : new String[] { "401", "403", "503" }) {
+			documento.andExpect(jsonPath(leitura + ".responses." + codigo + ".content['application/json'].schema['$ref']").value(erro));
+		}
+		documento.andExpect(jsonPath(leitura + ".responses.503.headers['Retry-After']").exists())
+				.andExpect(jsonPath(leitura + ".responses.429").doesNotExist());
+
+		for (String rota : new String[] { "register", "signin", "refresh", "logout" }) {
+			String operacao = "$.paths['/api/v1/auth/" + rota + "'].post";
+			documento.andExpect(jsonPath(operacao + ".responses.429.content['application/json'].schema['$ref']").value(erro))
+					.andExpect(jsonPath(operacao + ".responses.429.headers['Retry-After']").exists())
+					.andExpect(jsonPath(operacao + ".responses.503.content['application/json'].schema['$ref']").value(erro))
+					.andExpect(jsonPath(operacao + ".responses.403").doesNotExist());
+		}
+		String senha = "$.paths['/api/v1/me/senha'].post";
+		for (String codigo : new String[] { "401", "403", "429", "503" }) {
+			documento.andExpect(jsonPath(senha + ".responses." + codigo).exists());
+		}
+
+		// a única rota sem login e sem banco: nenhum erro de segurança, de limite nem de banco ocupado
+		String termos = "$.paths['/api/v1/termos/vigente'].get";
+		for (String codigo : new String[] { "401", "403", "429", "503" }) {
+			documento.andExpect(jsonPath(termos + ".responses." + codigo).doesNotExist());
 		}
 	}
 

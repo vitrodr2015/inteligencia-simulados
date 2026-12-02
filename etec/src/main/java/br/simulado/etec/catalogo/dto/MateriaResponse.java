@@ -27,7 +27,7 @@ public record MateriaResponse(
 		@Schema(description = "Nome da matéria.")
 		String nome,
 
-		@Schema(description = "Descrição, ou nulo se não informada.")
+		@Schema(description = "Descrição, ou nulo se não informada.", nullable = true)
 		String descricao,
 
 		@Schema(description = "Nasce true; só muda por disable/enable.")
