@@ -69,6 +69,12 @@ app:
   tentativas:
     # Quanto depois do prazoEm a tentativa ainda não está vencida (D5, D16, D198). De 0 a 30; o padrão é 3.
     tolerancia-segundos: 3
+    # Job que expira as tentativas vencidas (prazoEm mais a tolerância) que ninguém tocou (D88, D212 a D214). Intervalo de 10 s a
+    # 1 h (formato ISO-8601, por exemplo PT1M); lote = o máximo que UMA execução expira, de 1 a 1000.
+    expiracao:
+      ativa: true
+      intervalo: PT1M
+      lote: 200
   # Limpeza agendada dos refresh tokens vencidos há mais de 1 dia (Módulo 13B, D137).
   sessoes:
     limpeza-ativa: true

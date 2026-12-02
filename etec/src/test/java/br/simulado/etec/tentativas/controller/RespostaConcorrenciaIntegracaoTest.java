@@ -176,9 +176,9 @@ class RespostaConcorrenciaIntegracaoTest extends AbstractRespostaIntegrationTest
 		}
 	}
 
-	/** A defesa do índice do evento também no PUT: com um "expirada" já gravado (só por SQL), é 409, e não 500. */
+	/** O caso QUEBRADO também no PUT (D211): com um "expirada" gravado só por SQL e a tentativa em andamento, é 500 genérico. */
 	@Test
-	void deve_dar_409_e_nao_500_quando_o_indice_recusa_um_segundo_evento_de_expiracao_no_put() {
+	void deve_dar_500_generico_no_put_quando_o_indice_recusa_o_evento_e_a_tentativa_continua_em_andamento() {
 		Usuario aluno = novoAluno();
 		String id = iniciarId(aluno, provaPublicadaCom(1));
 		String questao = questaoDa(id, 1);
@@ -188,9 +188,10 @@ class RespostaConcorrenciaIntegracaoTest extends AbstractRespostaIntegrationTest
 
 		Response resposta = responder(aluno, id, questao, "{\"alternativa\":\"A\"}");
 
-		assertThat(resposta.statusCode()).as(resposta.asString()).isEqualTo(409);
-		assertThat((String) resposta.path("detalhes.motivo")).isEqualTo("EXPIRADA");
+		assertThat(resposta.statusCode()).as(resposta.asString()).isEqualTo(500);
+		assertThat((String) resposta.path("codigo")).isEqualTo("ERRO_INTERNO");
 		assertThat(respostasDa(id)).isZero();
+		assertThat(statusDaTentativa(id)).as("nada foi encerrado").isEqualTo("EM_ANDAMENTO");
 	}
 
 }

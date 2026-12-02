@@ -178,11 +178,12 @@ class TentativaConcorrenciaIntegracaoTest extends AbstractTentativaIntegrationTe
 	}
 
 	/**
-	 * A defesa do índice do evento, no banco de verdade: com um "expirada" já gravado numa tentativa que ainda parece aberta (só
-	 * por SQL), a recusa do índice não vira 500, e nada é gravado.
+	 * O caso QUEBRADO, no banco de verdade (D211): com um "expirada" gravado por SQL numa tentativa que continua em andamento, o
+	 * índice recusa o evento e não há encerramento para devolver. É invariante quebrada, só por SQL direto: 500 genérico, com log de
+	 * erro, e nada novo é gravado. (Pelas rotas, com a trava, dois encerramentos não acontecem: ver as corridas deste arquivo.)
 	 */
 	@Test
-	void deve_nao_dar_500_quando_o_indice_recusa_um_segundo_evento_de_expiracao() {
+	void deve_dar_500_generico_quando_o_indice_recusa_o_evento_e_a_tentativa_continua_em_andamento() {
 		Usuario aluno = novoAluno();
 		String id = iniciarId(aluno, provaPublicadaCom(1));
 		vencer(id);
@@ -191,7 +192,10 @@ class TentativaConcorrenciaIntegracaoTest extends AbstractTentativaIntegrationTe
 
 		Response lida = ler(aluno, id);
 
-		assertThat(lida.statusCode()).as(lida.asString()).isEqualTo(200);
+		assertThat(lida.statusCode()).as(lida.asString()).isEqualTo(500);
+		assertThat((String) lida.path("codigo")).isEqualTo("ERRO_INTERNO");
+		assertThat(lida.asString()).as("nada interno na resposta").doesNotContain("uk_tentativa", "Exception");
+		assertThat(statusDaTentativa(id)).as("nada foi encerrado").isEqualTo("EM_ANDAMENTO");
 		assertThat(eventosDa(id)).containsExactly("INICIADA", "EXPIRADA");
 	}
 

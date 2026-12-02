@@ -265,8 +265,18 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Resultado:** só de tentativa encerrada (409 `TENTATIVA_EM_ANDAMENTO` sem detalhes); a vencida é expirada antes; tudo pelo snapshot; `Cache-Control: no-store`.
 - **OpenAPI do PUT de resposta:** a anotação do campo `Optional` privado não aparecia no esquema (saía só `type: string, writeOnly`); a `@Schema` foi para o setter, e o `SwaggerLigadoTest` confere obrigatório, nulo e `^[A-E]$`. A saída do PUT também declara os dois campos como anuláveis.
 - **Processo (regra nova):** os testes dirigidos de uma rota nova incluem a matriz (`AutorizacaoIntegracaoTest`, `MarcadoresDaMatrizTest`) e as varreduras de rotas.
-- **Para a fatia 5 (job):** o job deve usar `EncerramentoDeTentativa.expirar` sob a trava da tentativa, como o GET; a limitação da Q12 (seção 11) já o cita.
+- ✅ **Cumprido na fatia 5 (job):** o job usa `EncerramentoDeTentativa.expirar` sob a trava da tentativa, como o GET; a limitação da Q12 (seção 11) já o cita.
 - Suíte: 3248 → 3393 (a do meio deu 3392; o teste unitário do cabeçalho do resultado acrescentou 1).
+
+### Sprint 3, fatia 5 (job de expiração e evento de encerramento estrutural), branch `feature/s5-5-job-expiracao`
+
+- ✅ **Implementado (D211 a D215):** V16 (coluna gerada `encerramento` e `UNIQUE (tentativa_id, encerramento)` em `tentativa_evento`) e o job de expiração. Nenhuma rota nova (a matriz e a varredura de rotas não entram nos dirigidos).
+- **V16:** o índice por tipo já impedia dois do mesmo tipo; faltava um "finalizada" e um "expirada" juntos. Atenção no primeiro deploy: falha se existir tentativa com dois eventos de encerramento (consulta na seção 11 do contrato).
+- **Captura da recusa do índice:** o MySQL pode citar o índice do tipo ou o do encerramento, e a captura reconhece os dois (`TentativaEvento.UK_TIPO` e `UK_ENCERRAMENTO`) no finalizar, na expiração ao ler e no PUT. Ela relê o estado gravado numa transação NOVA e devolve; se a tentativa continua em andamento, é invariante quebrada (500 com log de erro). Isso mudou o comportamento do caso "evento de expiração gravado por SQL numa tentativa aberta": de 200 e 409 para 500.
+- **Job:** `ExpiracaoDeTentativas` (a varredura) e `ExpiracaoAgendada` (o agendamento). Os ids vêm de uma leitura sem trava pelo índice `(status, prazo_em)` da V12 (EXPLAIN com 32 mil linhas: `range`, 5 linhas lidas, só índice, sem ordenação: não precisou de índice novo). Cada tentativa tem transação própria e a primeira leitura é `FOR UPDATE SKIP LOCKED` com o estado conferido na mesma consulta; a ocupada é pulada. O limite vem de `RegraDeTempo.limiteDosPrazosVencidos`, a mesma conta de `vencida`.
+- **Teste:** o banco é compartilhado e a varredura olha o banco inteiro, então `AbstractExpiracaoIntegrationTest` DRENA a varredura antes de cada teste e os testes conferem só as tentativas que criaram. O agendador fica desligado no yml de teste.
+- **Limitação da Q12 para o job:** registrada na seção 11 (D215).
+- Suíte: 3393 → 3460 (suíte do meio e final).
 
 ## Pendências
 

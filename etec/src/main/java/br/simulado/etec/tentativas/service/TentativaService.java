@@ -176,11 +176,11 @@ public class TentativaService {
 			resultado = escrita.execute(estado -> salvar(usuarioId, tentativaId, questaoId, alternativa, tempoGastoMs, agora));
 		}
 		catch (DataIntegrityViolationException ex) {
-			if (!Restricoes.ehUnicidade(ex, TentativaEvento.UK_TIPO)) {
+			if (!ehEventoRepetido(ex)) {
 				throw ex;
 			}
-			LOG.warn("A tentativa {} já tinha o evento de expiração.", tentativaId);
-			throw encerrada(StatusTentativa.EXPIRADA);
+			// Quem gravou o encerramento (qualquer dos dois tipos) já confirmou: o motivo é o do que ficou gravado.
+			throw encerrada(lerEncerradaAposRecusaDoEvento(tentativaId, usuarioId, ex).tentativa().getStatus());
 		}
 		if (resultado.encerradaComo() != null) {
 			throw encerrada(resultado.encerradaComo());
@@ -202,17 +202,11 @@ public class TentativaService {
 			return escrita.execute(estado -> encerrarPeloAluno(usuarioId, tentativaId, agora));
 		}
 		catch (DataIntegrityViolationException ex) {
-			if (!Restricoes.ehUnicidade(ex, TentativaEvento.UK_TIPO)) {
+			if (!ehEventoRepetido(ex)) {
 				throw ex;
 			}
-			// Quem gravou o evento por fora da trava já confirmou: lê-se o que ficou, numa transação NOVA.
-			LOG.warn("A tentativa {} já tinha o evento de encerramento.", tentativaId);
-			ResumoDaTentativa gravado = leitura.execute(estado -> resumo(
-					tentativas.buscarDoDono(tentativaId, usuarioId).orElseThrow(TentativaService::naoEncontrada)));
-			if (gravado.tentativa().emAndamento()) {
-				throw ex;
-			}
-			return gravado;
+			// Quem gravou o encerramento (qualquer dos dois tipos) já confirmou: lê-se o que ficou, numa transação NOVA.
+			return lerEncerradaAposRecusaDoEvento(tentativaId, usuarioId, ex);
 		}
 	}
 
@@ -340,11 +334,37 @@ public class TentativaService {
 			});
 		}
 		catch (DataIntegrityViolationException ex) {
-			if (!Restricoes.ehUnicidade(ex, TentativaEvento.UK_TIPO)) {
+			if (!ehEventoRepetido(ex)) {
 				throw ex;
 			}
-			LOG.warn("A tentativa {} já tinha o evento de expiração.", tentativaId);
+			// Já encerrada por quem chegou antes (de qualquer dos dois tipos): não há o que expirar.
+			lerEncerradaAposRecusaDoEvento(tentativaId, usuarioId, ex);
 		}
+	}
+
+	/**
+	 * A recusa do índice do evento de encerramento (D211), em QUALQUER cruzamento de tipos: o do tipo (dois "finalizada" ou dois
+	 * "expirada") ou o do encerramento (um "finalizada" e um "expirada"). O banco pode citar qualquer um dos dois.
+	 */
+	private static boolean ehEventoRepetido(DataIntegrityViolationException ex) {
+		return Restricoes.ehUnicidade(ex, TentativaEvento.UK_TIPO) || Restricoes.ehUnicidade(ex, TentativaEvento.UK_ENCERRAMENTO);
+	}
+
+	/**
+	 * Depois da recusa do índice: quem gravou o encerramento já confirmou, e o estado gravado se lê numa transação NOVA (a deste
+	 * pedido foi desfeita). Se a tentativa continua EM_ANDAMENTO, o índice recusou um evento sem que o encerramento exista: a
+	 * invariante está quebrada (só por SQL direto). Isso é erro do servidor (500 genérico), com log de erro e sem dado pessoal.
+	 */
+	private ResumoDaTentativa lerEncerradaAposRecusaDoEvento(UUID tentativaId, long usuarioId, DataIntegrityViolationException ex) {
+		ResumoDaTentativa gravado = leitura.execute(estado -> resumo(
+				tentativas.buscarDoDono(tentativaId, usuarioId).orElseThrow(TentativaService::naoEncontrada)));
+		if (gravado.tentativa().emAndamento()) {
+			LOG.error("Invariante quebrada: o índice do evento de encerramento recusou o evento da tentativa {}, mas ela continua "
+					+ "EM_ANDAMENTO (evento gravado por fora da aplicação?).", tentativaId, ex);
+			throw ex;
+		}
+		LOG.warn("A tentativa {} já estava encerrada como {}.", tentativaId, gravado.tentativa().getStatus());
+		return gravado;
 	}
 
 	/** A tentativa, o snapshot e o evento de início, numa transação só: tudo ou nada. */

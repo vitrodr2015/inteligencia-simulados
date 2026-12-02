@@ -21,7 +21,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
-/** Um acontecimento da tentativa (D199). No máximo um por tipo em cada tentativa. */
+/**
+ * Um acontecimento da tentativa (D199). No máximo um por tipo em cada tentativa e, desde a V16 (D211), um SÓ de encerramento
+ * (FINALIZADA ou EXPIRADA), em qualquer cruzamento de tipos.
+ */
 @Entity
 @EntityListeners(AuditingEntityListener.class)
 @Table(name = "tentativa_evento", uniqueConstraints = @UniqueConstraint(name = "uk_tentativa_evento_tipo",
@@ -30,6 +33,13 @@ public class TentativaEvento {
 
 	/** O índice único de um evento de cada tipo por tentativa. */
 	public static final String UK_TIPO = "uk_tentativa_evento_tipo";
+
+	/**
+	 * O índice único do encerramento (V16): a coluna gerada encerramento vale 1 para FINALIZADA e EXPIRADA. Uma violação pode citar este
+	 * ou o {@link #UK_TIPO}, conforme o cruzamento de tipos (e, no mesmo tipo, qualquer um dos dois): quem trata a recusa reconhece os
+	 * dois.
+	 */
+	public static final String UK_ENCERRAMENTO = "uk_tentativa_evento_encerramento";
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -74,6 +74,27 @@ class TentativaModeloIntegracaoTest extends AbstractTentativaIntegrationTest {
 				.hasMessageContaining("fk_tentativa_usuario");
 	}
 
+	/**
+	 * D211: o banco deixa UM encerramento por tentativa, em qualquer ordem e cruzamento de tipos; a coluna gerada vale 1 só para
+	 * FINALIZADA e EXPIRADA, e INICIADA continua livre.
+	 */
+	@ParameterizedTest(name = "{0} e depois {1}")
+	@CsvSource({ "FINALIZADA, EXPIRADA", "EXPIRADA, FINALIZADA" })
+	void deve_recusar_no_banco_um_segundo_encerramento_de_tipo_diferente(String primeiro, String segundo) {
+		Usuario aluno = novoAluno();
+		long tentativa = idInternoDaTentativa(iniciarId(aluno, provaPublicadaCom(1)));
+		String evento = "INSERT INTO tentativa_evento (tentativa_id, tipo, ocorrido_em, criado_em, atualizado_em) "
+				+ "VALUES (?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))";
+
+		jdbc.update(evento, tentativa, primeiro);
+
+		assertThatThrownBy(() -> jdbc.update(evento, tentativa, segundo)).hasMessageContaining("uk_tentativa_evento_encerramento");
+		assertThatThrownBy(() -> jdbc.update(evento, tentativa, primeiro)).hasMessageContaining("uk_tentativa_evento_");
+		assertThat(jdbc.queryForList("SELECT tipo, encerramento FROM tentativa_evento WHERE tentativa_id = ? ORDER BY id", tentativa))
+				.extracting(linha -> linha.get("tipo") + ":" + linha.get("encerramento"))
+				.containsExactly("INICIADA:null", primeiro + ":1");
+	}
+
 	@Test
 	void deve_impedir_apagar_a_versao_que_um_snapshot_referencia() {
 		Usuario aluno = novoAluno();
