@@ -19,10 +19,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.dao.CannotAcquireLockException;
@@ -214,7 +220,11 @@ class TentativaServiceTest {
 	@Test
 	void deve_tratar_a_recusa_do_evento_repetido_como_ja_expirada_sem_erro() {
 		agoraE("3001");
-		Mockito.doThrow(violacaoDeUnicidade(TentativaEvento.UK_TIPO)).when(encerramento).expirar(any(), any());
+		// quem gravou o evento já confirmou o encerramento: a releitura o encontra (D211)
+		Mockito.doAnswer(chamada -> {
+			aberta.expirar(PRAZO, 0);
+			throw violacaoDeUnicidade(TentativaEvento.UK_TIPO);
+		}).when(encerramento).expirar(any(), any());
 
 		assertThatCode(() -> servico.buscar(quem, aberta.getPublicId())).doesNotThrowAnyException();
 	}
@@ -235,6 +245,112 @@ class TentativaServiceTest {
 		when(questoes.versoesPublicadas(prova)).thenThrow(violacaoDeUnicidade(Tentativa.UK_ABERTA));
 
 		assertThatThrownBy(() -> servico.iniciar(quem, provaId)).isInstanceOf(CannotAcquireLockException.class);
+	}
+
+	// ----- D211: a recusa do índice do evento em QUALQUER cruzamento de tipos -----
+
+	@ParameterizedTest(name = "restrição {0}")
+	@ValueSource(strings = { TentativaEvento.UK_TIPO, TentativaEvento.UK_ENCERRAMENTO })
+	void deve_reconhecer_os_dois_indices_do_evento_ao_expirar_na_leitura_quando_o_outro_encerrou(String restricao) {
+		agoraE("3001");
+		Mockito.doAnswer(chamada -> {
+			aberta.finalizar(PRAZO.minusSeconds(5), 0);
+			throw violacaoDeUnicidade(restricao);
+		}).when(encerramento).expirar(any(), any());
+
+		assertThatCode(() -> servico.buscar(quem, aberta.getPublicId())).doesNotThrowAnyException();
+	}
+
+	@ParameterizedTest(name = "restrição {0}")
+	@ValueSource(strings = { TentativaEvento.UK_TIPO, TentativaEvento.UK_ENCERRAMENTO })
+	void deve_devolver_o_encerramento_gravado_no_finalizar_quando_o_indice_cita_qualquer_dos_dois(String restricao) {
+		agoraE("0");
+		Mockito.doAnswer(chamada -> {
+			aberta.expirar(PRAZO, 0);
+			throw violacaoDeUnicidade(restricao);
+		}).when(encerramento).finalizar(any(), any());
+
+		ResumoDaTentativa resumo = servico.finalizar(quem, aberta.getPublicId());
+
+		assertThat(resumo.tentativa().getStatus().name()).as("o que ficou gravado, e não o que este pedido tentou").isEqualTo("EXPIRADA");
+	}
+
+	@ParameterizedTest(name = "restrição {0}")
+	@ValueSource(strings = { TentativaEvento.UK_TIPO, TentativaEvento.UK_ENCERRAMENTO })
+	void deve_dar_409_com_o_motivo_do_que_ficou_gravado_no_put_quando_o_indice_cita_qualquer_dos_dois(String restricao) {
+		agoraE("3001");
+		questaoNoSnapshot();
+		Mockito.doAnswer(chamada -> {
+			aberta.finalizar(PRAZO.minusSeconds(5), 0);
+			throw violacaoDeUnicidade(restricao);
+		}).when(encerramento).expirar(any(), any());
+
+		assertThatThrownBy(() -> servico.responder(quem, aberta.getPublicId(), questaoId, "A", null))
+				.isInstanceOfSatisfying(ConflictException.class,
+						erro -> assertThat(erro.getDetalhes()).containsEntry("motivo", "FINALIZADA"));
+		verify(respostas, never()).save(any());
+	}
+
+	private List<ILoggingEvent> capturarLog(Runnable acao) {
+		ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(TentativaService.class);
+		ListAppender<ILoggingEvent> lista = new ListAppender<>();
+		lista.start();
+		logger.addAppender(lista);
+		try {
+			acao.run();
+		}
+		finally {
+			logger.detachAppender(lista);
+		}
+		return lista.list;
+	}
+
+	private void exigirUmLogDeErroDeInvarianteQuebrada(List<ILoggingEvent> log) {
+		assertThat(log).filteredOn(evento -> evento.getLevel() == Level.ERROR).hasSize(1).first().satisfies(evento -> {
+			assertThat(evento.getFormattedMessage()).contains("Invariante quebrada").contains(aberta.getPublicId().toString());
+			// o log leva o id da tentativa e a causa, e nenhum dado pessoal (nem o usuário)
+			assertThat(evento.getFormattedMessage()).doesNotContain(String.valueOf(quem.id()));
+		});
+	}
+
+	/** O caso quebrado (só por SQL): o índice recusa e a tentativa continua em andamento. 500, com log de erro, em cada ponto. */
+	@ParameterizedTest(name = "restrição {0}")
+	@ValueSource(strings = { TentativaEvento.UK_TIPO, TentativaEvento.UK_ENCERRAMENTO })
+	void deve_dar_erro_de_servidor_com_log_de_erro_ao_expirar_quando_o_indice_recusa_e_a_tentativa_continua_em_andamento(String restricao) {
+		agoraE("3001");
+		Mockito.doThrow(violacaoDeUnicidade(restricao)).when(encerramento).expirar(any(), any());
+
+		List<ILoggingEvent> log = capturarLog(() -> assertThatThrownBy(() -> servico.buscar(quem, aberta.getPublicId()))
+				.isInstanceOf(DataIntegrityViolationException.class));
+
+		exigirUmLogDeErroDeInvarianteQuebrada(log);
+	}
+
+	@ParameterizedTest(name = "restrição {0}")
+	@ValueSource(strings = { TentativaEvento.UK_TIPO, TentativaEvento.UK_ENCERRAMENTO })
+	void deve_dar_erro_de_servidor_com_log_de_erro_no_finalizar_quando_o_indice_recusa_e_a_tentativa_continua_em_andamento(String restricao) {
+		agoraE("0");
+		Mockito.doThrow(violacaoDeUnicidade(restricao)).when(encerramento).finalizar(any(), any());
+
+		List<ILoggingEvent> log = capturarLog(() -> assertThatThrownBy(() -> servico.finalizar(quem, aberta.getPublicId()))
+				.isInstanceOf(DataIntegrityViolationException.class));
+
+		exigirUmLogDeErroDeInvarianteQuebrada(log);
+	}
+
+	@ParameterizedTest(name = "restrição {0}")
+	@ValueSource(strings = { TentativaEvento.UK_TIPO, TentativaEvento.UK_ENCERRAMENTO })
+	void deve_dar_erro_de_servidor_com_log_de_erro_no_put_quando_o_indice_recusa_e_a_tentativa_continua_em_andamento(String restricao) {
+		agoraE("3001");
+		questaoNoSnapshot();
+		Mockito.doThrow(violacaoDeUnicidade(restricao)).when(encerramento).expirar(any(), any());
+
+		List<ILoggingEvent> log = capturarLog(() -> assertThatThrownBy(
+				() -> servico.responder(quem, aberta.getPublicId(), questaoId, "A", null))
+				.isInstanceOf(DataIntegrityViolationException.class));
+
+		exigirUmLogDeErroDeInvarianteQuebrada(log);
+		verify(respostas, never()).save(any());
 	}
 
 	// ----- finalizar: a fronteira da tolerância e o instante de chegada (D206, D207, Q12) -----

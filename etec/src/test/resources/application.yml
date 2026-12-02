@@ -64,6 +64,10 @@ app:
     politica: stub
   tentativas:
     tolerancia-segundos: 3
+    # O job de expiração fica DESLIGADO nos testes (o teste chama o método direto, com o relógio e o banco de teste). Os valores
+    # reais são os do application.yml principal e são guardados por GuardasDeArquivosReaisTest.
+    expiracao:
+      ativa: false
   # A limpeza agendada dos refresh tokens fica DESLIGADA nos testes (o teste chama o método direto, com o relógio de teste).
   sessoes:
     limpeza-ativa: false

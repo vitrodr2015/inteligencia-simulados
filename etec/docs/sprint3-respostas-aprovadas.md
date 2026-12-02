@@ -47,5 +47,18 @@ D188 a D191 foram usadas na fatia 1; a numeração seguinte começa na D192. Mig
 2. Iniciar, snapshot e ler a tentativa, com a expiração ao ler e ao iniciar.
 3. Salvar resposta, tempo e nota.
 4. Finalizar e resultado (feita: D206 a D210).
-5. Job de expiração.
+5. Job de expiração (feita: D211 a D215).
 6. Histórico.
+
+## Esclarecimentos de registro (fatia 5)
+
+Respostas do responsável gravadas para que PAREM de voltar como dúvida. Não são decisões novas; estão também no contrato, seção 10.
+
+1. **Finalizar atrasado** = 200 com `EXPIRADA`, como manda o contrato (D31, D50, D52). Não há 409 no finalizar.
+2. **`finalizadaEm` da FINALIZADA** = o instante de chegada do pedido; pode passar do `prazoEm` em até a tolerância.
+3. **D197, caso do 503** (o índice recusa o POST e a vencedora já não está aberta quando é relida): **aprovado**, com `Retry-After: 5`, como toda espera de trava (D176).
+4. **HEAD também expira** a tentativa vencida: GET e HEAD da tentativa e do resultado podem gravar a expiração. **Mantido.**
+5. **404 de questão não expira** a tentativa vencida (D201). **Confirmado.**
+6. **Frase da seção 11:** entre respostas simultâneas à mesma questão vale a que pega a trava por último. **Mantida.**
+
+Os pedidos desta fatia (V16, job, limitação da Q12 para o job) viraram D211 a D215.

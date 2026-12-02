@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.convert.DurationStyle;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.util.PropertyPlaceholderHelper;
 
 import br.simulado.etec.shared.security.limite.ProxiesConfiaveis;
 
@@ -125,6 +126,27 @@ class GuardasDeArquivosReaisTest {
 			assertThat(tolerancia).as("a tolerância está escrita no arquivo, sem variável").matches("\\d{1,2}");
 			assertThat(Integer.parseInt(tolerancia)).isBetween(0, 30).isEqualTo(3);
 		}
+	}
+
+	/** D214: o job de expiração está ligado no yml real, com o intervalo e o lote escritos e dentro da faixa, e desligado no de teste. */
+	@Test
+	void deve_ter_o_job_de_expiracao_ligado_no_yml_real_na_faixa_e_desligado_no_de_teste() {
+		Properties real = yml();
+		assertThat(real.getProperty("app.tentativas.expiracao.ativa")).isEqualTo("true");
+
+		String intervalo = real.getProperty("app.tentativas.expiracao.intervalo");
+		assertThat(intervalo).as("o intervalo está escrito no arquivo, em formato ISO, sem variável").matches("PT[0-9]+[SMH]");
+		assertThat(Duration.parse(intervalo)).isBetween(Duration.ofSeconds(10), Duration.ofHours(1)).isEqualTo(Duration.ofMinutes(1));
+		// o marcador do @Scheduled resolve com o arquivo real, e o resultado é uma duração válida
+		assertThat(new PropertyPlaceholderHelper("${", "}").replacePlaceholders("${app.tentativas.expiracao.intervalo}",
+				real::getProperty)).isEqualTo(intervalo);
+
+		String lote = real.getProperty("app.tentativas.expiracao.lote");
+		assertThat(lote).as("o lote está escrito no arquivo, sem variável").matches("\\d{1,4}");
+		assertThat(Integer.parseInt(lote)).isBetween(1, 1000).isEqualTo(200);
+
+		assertThat(ymlDe(RaizDoProjeto.resolver("src/test/resources/application.yml")).getProperty("app.tentativas.expiracao.ativa"))
+				.isEqualTo("false");
 	}
 
 	@Test

@@ -10,7 +10,7 @@ import br.simulado.etec.tentativas.model.Tentativa;
 
 /** As contas de tempo da tentativa, num lugar só. Todos os instantes já vêm truncados em milissegundos (D63). */
 @Component
-@EnableConfigurationProperties(TentativasProperties.class)
+@EnableConfigurationProperties({ TentativasProperties.class, ExpiracaoProperties.class })
 public class RegraDeTempo {
 
 	private final Duration tolerancia;
@@ -21,7 +21,15 @@ public class RegraDeTempo {
 
 	/** Vencida só quando agora é DEPOIS de prazoEm mais a tolerância (D16): no limite exato ainda não está. */
 	public boolean vencida(Tentativa tentativa, Instant agora) {
-		return agora.isAfter(tentativa.getPrazoEm().plus(tolerancia));
+		return tentativa.getPrazoEm().isBefore(limiteDosPrazosVencidos(agora));
+	}
+
+	/**
+	 * O instante ANTES do qual um prazoEm já está vencido: agora menos a tolerância. É a mesma conta de {@link #vencida}, escrita do
+	 * outro lado (prazoEm mais tolerância antes de agora), para a varredura do job filtrar pelo índice sem repetir a regra (D212).
+	 */
+	public Instant limiteDosPrazosVencidos(Instant agora) {
+		return agora.minus(tolerancia);
 	}
 
 	/**
