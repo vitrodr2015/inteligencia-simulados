@@ -6,6 +6,8 @@ import br.simulado.etec.tentativas.dto.ItemDoResultadoResponse;
 import br.simulado.etec.tentativas.dto.ResultadoResponse;
 import br.simulado.etec.tentativas.dto.TentativaFinalizadaResponse;
 import br.simulado.etec.tentativas.dto.QuestaoDaTentativaResponse;
+import br.simulado.etec.tentativas.dto.TentativaResumoResponse;
+import br.simulado.etec.tentativas.service.ResumoNoHistorico;
 import br.simulado.etec.tentativas.dto.RespostaDaTentativaResponse;
 import br.simulado.etec.tentativas.dto.TentativaResponse;
 import br.simulado.etec.tentativas.model.Tentativa;
@@ -26,6 +28,18 @@ public final class TentativaMapper {
 				tentativa.getIniciadaEm(), tentativa.getPrazoEm(), detalhe.tempoRestanteSegundos(), tentativa.getFinalizadaEm(),
 				tentativa.getNota(), detalhe.questoes().stream().map(TentativaMapper::paraQuestao).toList(),
 				detalhe.respostas().stream().map(TentativaMapper::paraResposta).toList());
+	}
+
+	/**
+	 * O resumo do histórico (Q17, D217). Os acertos só saem de uma tentativa ENCERRADA: os acertos vêm das respostas salvas, e mostrar
+	 * o número de uma tentativa em andamento revelaria o acerto antes do resultado (D75). A nota já é nula enquanto está em andamento.
+	 */
+	public static TentativaResumoResponse paraResumo(ResumoNoHistorico resumo) {
+		Tentativa tentativa = resumo.tentativa();
+		Integer acertos = tentativa.emAndamento() ? null : Math.toIntExact(resumo.acertos());
+		return new TentativaResumoResponse(tentativa.getPublicId(), tentativa.getProva().getPublicId(),
+				tentativa.getProva().getTitulo(), tentativa.getStatus(), tentativa.getIniciadaEm(), tentativa.getPrazoEm(),
+				tentativa.getFinalizadaEm(), acertos, tentativa.getNota(), Math.toIntExact(resumo.total()));
 	}
 
 	/** O finalizar (D52): a tentativa encerrada e a contagem. Sem questões, sem gabarito. */

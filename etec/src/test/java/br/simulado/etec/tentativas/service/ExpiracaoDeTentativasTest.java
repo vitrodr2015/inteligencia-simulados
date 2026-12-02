@@ -179,4 +179,45 @@ class ExpiracaoDeTentativasTest {
 		}
 	}
 
+	// ----- a varredura do PRÓPRIO usuário, para o histórico (Q18, D219) -----
+
+	@Test
+	void deve_buscar_so_as_candidatas_do_usuario_com_o_mesmo_limite_e_o_mesmo_lote_e_nunca_as_de_todos() {
+		ExpiracaoDeTentativas job = varredura(9);
+		when(tentativas.idsVencidasDoUsuario(anyLong(), any(), any())).thenReturn(List.of(1L, 2L));
+		when(tentativas.buscarVencidaComTrava(anyLong(), any())).thenReturn(Optional.of(vencida));
+
+		ExpiracaoDeTentativas.Resumo resumo = job.expirarVencidasDoUsuario(7L);
+
+		ArgumentCaptor<Pageable> pagina = ArgumentCaptor.forClass(Pageable.class);
+		verify(tentativas).idsVencidasDoUsuario(eq(7L), eq(AGORA.minusSeconds(3)), pagina.capture());
+		assertThat(pagina.getValue().getPageSize()).isEqualTo(9);
+		verify(tentativas, never()).idsVencidas(any(), any());
+		assertThat(resumo).isEqualTo(new ExpiracaoDeTentativas.Resumo(2, 2, 0, 0));
+	}
+
+	@Test
+	void deve_expirar_as_do_usuario_pelo_mesmo_metodo_com_um_instante_so_e_uma_transacao_por_tentativa() {
+		ExpiracaoDeTentativas job = varredura(200);
+		when(tentativas.idsVencidasDoUsuario(anyLong(), any(), any())).thenReturn(List.of(1L, 2L, 3L));
+		when(tentativas.buscarVencidaComTrava(anyLong(), any())).thenReturn(Optional.of(vencida));
+
+		job.expirarVencidasDoUsuario(7L);
+
+		verify(relogio, times(1)).instant();
+		verify(encerramento, times(3)).expirar(vencida, AGORA);
+		verify(tentativas, times(3)).buscarVencidaComTrava(anyLong(), eq(AGORA.minusSeconds(3)));
+		verify(gerente, times(1 + 3)).getTransaction(any());
+	}
+
+	@Test
+	void deve_seguir_com_as_outras_do_usuario_quando_uma_falha() {
+		ExpiracaoDeTentativas job = varredura(200);
+		when(tentativas.idsVencidasDoUsuario(anyLong(), any(), any())).thenReturn(List.of(1L, 2L));
+		when(tentativas.buscarVencidaComTrava(anyLong(), any())).thenReturn(Optional.of(vencida));
+		doThrow(new IllegalStateException("falha de teste")).doNothing().when(encerramento).expirar(any(), any());
+
+		assertThat(job.expirarVencidasDoUsuario(7L)).isEqualTo(new ExpiracaoDeTentativas.Resumo(2, 1, 0, 1));
+	}
+
 }

@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 
 import br.simulado.etec.shared.security.UsuarioAutenticado;
 import br.simulado.etec.tentativas.dto.ResultadoResponse;
+import br.simulado.etec.tentativas.service.HistoricoDeTentativas;
 import br.simulado.etec.tentativas.service.Pontuacao;
 import br.simulado.etec.tentativas.service.ResultadoDaTentativa;
 import br.simulado.etec.tentativas.service.TentativaService;
@@ -27,7 +28,7 @@ class TentativaControllerResultadoTest {
 
 	private final TentativaService servico = mock(TentativaService.class);
 
-	private final TentativaController controlador = new TentativaController(servico);
+	private final TentativaController controlador = new TentativaController(servico, mock(HistoricoDeTentativas.class));
 
 	@Test
 	void deve_mandar_o_resultado_com_cache_control_no_store_pelo_proprio_controller() {

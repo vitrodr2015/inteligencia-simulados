@@ -87,6 +87,13 @@ public final class MatrizDeAutorizacao {
 
 	private static final String ROTA_DE_FINALIZAR = "/api/v1/tentativas/{id}/finalizar";
 
+	private static final String ROTA_DO_HISTORICO = "/api/v1/tentativas";
+
+	/** Linha do GET ou HEAD do histórico (com a consulta dada): só o STUDENT passa da autorização. */
+	private static void historico(String nome, String metodo, String consulta, int student) {
+		linha(nome, metodo, ROTA_DO_HISTORICO, c -> "/api/v1/tentativas" + consulta, null, 401, 403, student, 403);
+	}
+
 	private static final String ROTA_DO_RESULTADO = "/api/v1/tentativas/{id}/resultado";
 
 	/** Linha do POST de finalizar (sem corpo): só o STUDENT dono passa da autorização. */
@@ -436,8 +443,18 @@ public final class MatrizDeAutorizacao {
 					400, 403);
 		}
 		// o histórico ainda não existe; PUT, PATCH e DELETE de tentativa nunca vão existir
-		linha("GET na coleção de tentativas (o histórico ainda não existe)", "GET", null, c -> "/api/v1/tentativas", null, 401, 403,
-				403, 403);
+		// ----- histórico (D216 a D220): GET e HEAD da coleção, só STUDENT, só as próprias; parâmetro inválido = 400 -----
+		for (String metodo : new String[] { "GET", "HEAD" }) {
+			historico("listar o histórico", metodo, "", 200);
+			historico("listar o histórico de uma prova em que o aluno já tem tentativa", metodo, "?provaId={provaComTentativaId}", 200);
+			historico("listar o histórico filtrado por status", metodo, "?status=FINALIZADA", 200);
+			historico("listar o histórico de uma prova inexistente (lista vazia)", metodo, "?provaId=00000000-0000-4000-8000-000000000000", 200);
+			historico("listar o histórico com status inválido", metodo, "?status=XYZ", 400);
+			historico("listar o histórico com provaId malformado", metodo, "?provaId=abc", 400);
+			historico("listar o histórico com size zero", metodo, "?size=0", 400);
+			historico("listar o histórico com page negativo", metodo, "?page=-1", 400);
+			historico("listar o histórico com sort inválido", metodo, "?sort=nome", 400);
+		}
 		for (String metodo : new String[] { "PUT", "PATCH", "DELETE" }) {
 			linha(metodo + " em /tentativas/{id}", metodo, null, c -> "/api/v1/tentativas/" + c.idInexistente(),
 					metodo.equals("DELETE") ? null : c -> "{}", 401, 403, 403, 403);
