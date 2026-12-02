@@ -289,6 +289,14 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Teste:** o gabarito corrigido depois não muda os acertos do histórico (snapshot); o Postman perdeu o item "o histórico ainda não existe" (a rota existe) e ganhou a pasta "Histórico".
 - Suíte: 3460 → 3562 (suíte do meio e final).
 
+### Chore do 503 nas rodadas de concorrência, branch `chore/teste-503-concorrencia`
+
+- ✅ O `TentativaConcorrenciaIntegracaoTest.deve_expirar_uma_vez_so_em_rodadas_de_leituras_e_inicios_simultaneos` viu um 503 `RECURSO_OCUPADO` (deadlock do InnoDB, D176) e falhou. **Decisão do responsável:** o 503 com `Retry-After: 5` é resposta PREVISTA, e o serviço NÃO ganha repetição automática. O teste passou a aceitá-lo, e também o `deve_criar_uma_so_em_rodadas_de_oito_inicios_simultaneos`, mas SÓ se: o corpo tiver o código exato e o cabeçalho `Retry-After: 5`; repetir o pedido der 201 ou 409 (e o GET, 200); e as invariantes do fim da rodada continuarem todas valendo (um só evento de encerramento, uma só aberta, nota coerente, nenhum outro 5xx).
+- **Só duas rodadas** podem ver o 503: as de vários `POST /tentativas` do mesmo aluno e prova (inserem no mesmo índice único, junto da expiração da antiga). As rodadas de respostas, finalizar, expiração e histórico travam uma linha de tentativa por transação (o job e o histórico usam `SKIP LOCKED`), então ficaram estritas, assim como os dois testes determinísticos de início.
+- **Prova de que o teste continua útil:** com um 503 forçado e bem formado, ele passa; sem o `Retry-After`, com outro código, ou se a repetição também dá 503, ele cai; e sem a trava na expiração caem os dois testes de trava da classe (a rodada sozinha não pega, porque o índice único do evento absorve o segundo "expirada": quem prova a trava são os determinísticos).
+- A linha `503 PREVISTO ACEITO` no log do teste conta as ocorrências para quem rodar em laço. Medido: 2 em 24 execuções da classe.
+- Seção 11 do contrato atualizada.
+
 ## Pendências
 
 - **EXPOSTO até o Módulo 17 (rodar só em localhost, aviso no `README.md`):** não há HTTPS nem HSTS, nem proxy confiável atrás de balanceador, nem deploy. O Módulo 13A fechou o limite de tentativas e o 13B fechou o refresh (guardado e rotacionado), o logout e a troca de senha. O Módulo 11 fechou: a escrita do catálogo é só ADMIN, o STUDENT só vê ativos, GUARDIAN não faz nada, rota nova nasce negada e o CORS é por lista. O admin nasce no bootstrap (Módulo 12).
