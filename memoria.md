@@ -72,6 +72,14 @@ Nunca colocar valor sensível aqui; usar marcadores (`<senha>`, `<IP>`).
 - Postman: pasta `postman/` na raiz, com uma coleção por recurso (`<recurso>.postman_collection.json`, ver `postman/README.md`). **Todo endpoint novo entra na coleção do recurso na própria tarefa** (parte do "pronto"), gerada a partir de chamadas reais à aplicação no banco local; o relatório das respostas fica em `etec/docs/`. Hoje existe só a coleção da Matéria.
 - Contrato da API da fase 1: `etec/docs/contrato-api-fase1.md` (contrato v1.0 aprovado, decisões D1 a D124).
 
+### Verificação real da API (Sprint 3), branch `chore/verificacao-real`
+
+- ✅ **Feita em 2026-12-02**, com o registro em `etec/docs/verificacao-real-sprint3.md`: aplicação real contra um MySQL 8.4 descartável (V1 a V16), as **7 coleções do Postman** com o newman (646 pedidos e 1.193 asserções, **0 falhas no fim**), as verificações extras (Swagger, CORS, `/actuator`, negar por padrão, 429) e o **job de expiração real** (prova de 1 minuto, `PT10S`).
+- **Nenhum defeito real da API e nenhuma divergência do contrato.** Só duas falhas de COLEÇÃO, já corrigidas: a pasta "Troca de senha" da `auth` reaproveitava o e-mail que já tinha 5 falhas de signin (429 do limite real, D128), e o PUT "responder depois de finalizar" da `tentativa` estava sem corpo e sem `Content-Type` (415).
+- **A regra do Postman agora tem registro:** as coleções são rodadas contra a aplicação real, e não só escritas a partir de chamadas isoladas. As coleções leem `adminEmail`, `adminSenha` e `baseUrl` com `pm.collectionVariables`, então o newman precisa de uma **cópia** com esses valores (fora do repositório, apagada no fim). A rotina está em "Como repetir" no relatório; vale repeti-la no fim de cada sprint.
+- **Limite de tentativas:** o contador de signin é por e-mail e origem (5 em 15 minutos) e fica no banco: coleção que repete falhas de signin do mesmo e-mail leva 429 mesmo com a senha certa. Use um usuário novo por pasta.
+- **Observação:** o log mostra 6 avisos `HV000271` do Hibernate Validator (`@Valid` num `java.util.List`, depreciado): limpar numa próxima chore.
+
 ## Estado
 
 - Na `main`: esqueleto Spring Boot 4.2.0 / Java 25, CI, Dependabot, `.gitignore` único, configuração com validação de ambiente (PR #4), documentação e estrutura de pacotes (PR #5) e as Actions atualizadas (PRs #1 a #3 do Dependabot, já mergeados).
@@ -288,14 +296,6 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Ordem:** `iniciadaEm,desc` com desempate pelo id crescente (D93); o MySQL ordena em memória só as tentativas do aluno (EXPLAIN com 16 mil tentativas de um aluno só: `Using filesort`); índice com `iniciada_em` decrescente fica para se um aluno chegar a milhares.
 - **Teste:** o gabarito corrigido depois não muda os acertos do histórico (snapshot); o Postman perdeu o item "o histórico ainda não existe" (a rota existe) e ganhou a pasta "Histórico".
 - Suíte: 3460 → 3562 (suíte do meio e final).
-
-### Verificação real da API (Sprint 3), branch `chore/verificacao-real`
-
-- ✅ **Feita em 2026-12-02**, com o registro em `etec/docs/verificacao-real-sprint3.md`: aplicação real contra um MySQL 8.4 descartável (V1 a V16), as **7 coleções do Postman** com o newman (646 pedidos e 1.193 asserções, **0 falhas no fim**), as verificações extras (Swagger, CORS, `/actuator`, negar por padrão, 429) e o **job de expiração real** (prova de 1 minuto, `PT10S`).
-- **Nenhum defeito real da API e nenhuma divergência do contrato.** Só duas falhas de COLEÇÃO, já corrigidas: a pasta "Troca de senha" da `auth` reaproveitava o e-mail que já tinha 5 falhas de signin (429 do limite real, D128), e o PUT "responder depois de finalizar" da `tentativa` estava sem corpo e sem `Content-Type` (415).
-- **A regra do Postman agora tem registro:** as coleções são rodadas contra a aplicação real, e não só escritas a partir de chamadas isoladas. As coleções leem `adminEmail`, `adminSenha` e `baseUrl` com `pm.collectionVariables`, então o newman precisa de uma **cópia** com esses valores (fora do repositório, apagada no fim). A rotina está em "Como repetir" no relatório; vale repeti-la no fim de cada sprint.
-- **Limite de tentativas:** o contador de signin é por e-mail e origem (5 em 15 minutos) e fica no banco: coleção que repete falhas de signin do mesmo e-mail leva 429 mesmo com a senha certa. Use um usuário novo por pasta.
-- **Observação:** o log mostra 6 avisos `HV000271` do Hibernate Validator (`@Valid` num `java.util.List`, depreciado): limpar numa próxima chore.
 
 ## Pendências
 
