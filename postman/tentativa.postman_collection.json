@@ -1753,7 +1753,12 @@
           ],
           "request": {
             "method": "PUT",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/v1/tentativas/{{tentativaId}}/respostas/{{questaoId}}",
               "host": [
@@ -1777,6 +1782,15 @@
                   "type": "string"
                 }
               ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"alternativa\": \"A\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },

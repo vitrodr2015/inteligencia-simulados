@@ -201,7 +201,7 @@ Plano aprovado em 2026-11-24 (respostas às dúvidas H1 a H11). Marcação: ✅ 
 - **Decisões:** D181, D182 e D183. Códigos novos: `QUESTAO_COM_RASCUNHO` e `PROVA_NAO_PUBLICADA`.
 - **Pontos únicos (não duplicar):** `comAProvaDaQuestaoTravada` (a trava das rotas por id de questão: PUT, nova versão e publicar, todas `Propagation.NEVER`); `pendenciasDe` (o que impede publicar, usado pela cascata e pela avulsa); `publicarNoLugarDas` (arquiva, `flush`, publica); `recusaPorPendencias` (o 409).
 - **Cascata e numero acima de N:** a cascata só percorre 1..N e ignora o resto (há teste por SQL).
-- **Fechamento da Sprint 2:** rodar as coleções do Postman contra a aplicação local e gravar o relatório em `etec/docs/` (a regra está sem cumprir desde a fatia 3).
+- ✅ **Fechamento da Sprint 2 (Postman):** as 7 coleções foram rodadas contra a aplicação real em 2026-12-02, com o relatório em `etec/docs/verificacao-real-sprint3.md`.
 - ✅ **Passada 3 feita** (seção seguinte).
 - **Infra de teste:** `naOrdemDaFila` subiu para a `AbstractEdicaoIntegrationTest`; os auxiliares de versão ficam na `AbstractPublicacaoIntegrationTest`; a matriz tem os marcadores `{questaoPublicadaId}` e `{questaoEmRevisaoId}`. Comparar linhas de `prova` e `questao` pede `usingRecursiveComparison` (o `public_id` vem como `byte[]`). Rodar teste dirigido com `clean`: o IDE grava em `target/` classes com "Unresolved compilation".
 
@@ -212,7 +212,7 @@ Plano aprovado em 2026-11-24 (respostas às dúvidas H1 a H11). Marcação: ✅ 
 - **Invariante (D183):** só rascunho é escolhido para apagar. Com uma conferência errada a exclusão falha (para a publicada quem barra é o Hibernate; para a arquivada, a chave RESTRICT). **Não trocar por DELETE em massa sem o filtro de rascunho.** Contra leitura velha só a trava protege: lendo antes dela, a sabotagem apagou versão recém-publicada.
 - **Importação esperando prova apagada:** 400 em `campos[provaId]` (D163), não 404.
 - **Infra de teste:** `comoRoot` subiu para a `AbstractEdicaoIntegrationTest` (gatilho temporário para falha no meio); a matriz ganhou o marcador `{provaPublicadaId}`.
-- **Fechamento da Sprint 2:** falta o smoke do Postman contra a aplicação local, com relatório em `etec/docs/`, e a leitura do aluno (D154), que vai na Sprint 3.
+- ✅ **Fechamento da Sprint 2:** o smoke do Postman foi feito em 2026-12-02 (`etec/docs/verificacao-real-sprint3.md`), e a leitura do aluno (D154) foi feita na Sprint 3.
 
 D147 (`ScoringStrategy` com uma implementação, a da ETEC, e a configuração da prova em dados, ambas na fatia da Tentativa, para não nascer código sem chamador), que estava reservada, foi implementada na Sprint 3, fatia 2 (com a D198). D145 (tipo da questão interno, só `MULTIPLA_ESCOLHA`) e D146 (item 4) foram implementados na fatia 2b-i; D152, D153, D155 e D156 viraram decisões na 2b-i.
 
@@ -288,6 +288,14 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Ordem:** `iniciadaEm,desc` com desempate pelo id crescente (D93); o MySQL ordena em memória só as tentativas do aluno (EXPLAIN com 16 mil tentativas de um aluno só: `Using filesort`); índice com `iniciada_em` decrescente fica para se um aluno chegar a milhares.
 - **Teste:** o gabarito corrigido depois não muda os acertos do histórico (snapshot); o Postman perdeu o item "o histórico ainda não existe" (a rota existe) e ganhou a pasta "Histórico".
 - Suíte: 3460 → 3562 (suíte do meio e final).
+
+### Verificação real da API (Sprint 3), branch `chore/verificacao-real`
+
+- ✅ **Feita em 2026-12-02**, com o registro em `etec/docs/verificacao-real-sprint3.md`: aplicação real contra um MySQL 8.4 descartável (V1 a V16), as **7 coleções do Postman** com o newman (646 pedidos e 1.193 asserções, **0 falhas no fim**), as verificações extras (Swagger, CORS, `/actuator`, negar por padrão, 429) e o **job de expiração real** (prova de 1 minuto, `PT10S`).
+- **Nenhum defeito real da API e nenhuma divergência do contrato.** Só duas falhas de COLEÇÃO, já corrigidas: a pasta "Troca de senha" da `auth` reaproveitava o e-mail que já tinha 5 falhas de signin (429 do limite real, D128), e o PUT "responder depois de finalizar" da `tentativa` estava sem corpo e sem `Content-Type` (415).
+- **A regra do Postman agora tem registro:** as coleções são rodadas contra a aplicação real, e não só escritas a partir de chamadas isoladas. As coleções leem `adminEmail`, `adminSenha` e `baseUrl` com `pm.collectionVariables`, então o newman precisa de uma **cópia** com esses valores (fora do repositório, apagada no fim). A rotina está em "Como repetir" no relatório; vale repeti-la no fim de cada sprint.
+- **Limite de tentativas:** o contador de signin é por e-mail e origem (5 em 15 minutos) e fica no banco: coleção que repete falhas de signin do mesmo e-mail leva 429 mesmo com a senha certa. Use um usuário novo por pasta.
+- **Observação:** o log mostra 6 avisos `HV000271` do Hibernate Validator (`@Valid` num `java.util.List`, depreciado): limpar numa próxima chore.
 
 ## Pendências
 

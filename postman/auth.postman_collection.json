@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Autenticação — /api/v1/auth, /me e /termos",
-    "description": "Cadastro, signin, refresh, GET /me, termos vigentes, o negar por padrão, o que o STUDENT não pode, o firewall e o CORS. Rode na ordem (a pasta Cadastro cria o usuário e as seguintes o usam). Gerada a partir de chamadas reais. Nenhum segredo no arquivo: e-mail e senha são gerados a cada rodada por script e os tokens ficam só nas variáveis da coleção. Não há como apagar o usuário criado pela API ainda (DELETE /me é de outra tarefa): ele fica no banco local com e-mail @exemplo.invalid. O limite de tentativas (429, Módulo 13A) existe: a coleção faz poucas chamadas por rodada e fica longe dele, mas, se rodar muitas vezes seguidas e receber 429, espere o tempo do cabeçalho Retry-After. Módulo 13B: o refresh vale uma vez só (rotação), o logout revoga só o refresh enviado e a troca de senha derruba todos os tokens; por isso as pastas de logout e de troca de senha ficam por último.",
+    "description": "Cadastro, signin, refresh, GET /me, termos vigentes, o negar por padrão, o que o STUDENT não pode, o firewall e o CORS. Rode na ordem (a pasta Cadastro cria o usuário e as seguintes o usam). Gerada a partir de chamadas reais. Nenhum segredo no arquivo: e-mail e senha são gerados a cada rodada por script e os tokens ficam só nas variáveis da coleção. Não há como apagar o usuário criado pela API ainda (DELETE /me é de outra tarefa): ele fica no banco local com e-mail @exemplo.invalid. O limite de tentativas (429, Módulo 13A) existe: a coleção faz poucas chamadas por rodada e fica longe dele, mas, se rodar muitas vezes seguidas e receber 429, espere o tempo do cabeçalho Retry-After. A pasta \"Troca de senha\" cadastra e autentica um usuário novo no início, para não herdar as falhas de signin do e-mail da pasta \"Signin\" (o limite real é de 5 falhas por e-mail, origem e 15 minutos, D128). Módulo 13B: o refresh vale uma vez só (rotação), o logout revoga só o refresh enviado e a troca de senha derruba todos os tokens; por isso as pastas de logout e de troca de senha ficam por último.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -3407,6 +3407,117 @@
       "name": "Troca de senha (POST /me/senha, D139)",
       "description": "Exige a senha atual e derruba TODOS os tokens antigos. A nova senha é gerada por script (variável senhaNova); nenhuma senha fica no arquivo. Esta pasta fica por último: depois dela os tokens da coleção não valem mais.",
       "item": [
+        {
+          "name": "Prepara um usuário novo para a troca de senha (cadastro, 201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A troca de senha usa um usuário NOVO: o e-mail da pasta Signin já acumulou falhas de signin, e o limite real é de 5 por e-mail",
+                  "// em 15 minutos (D128). Sem isto, o signin com a senha nova receberia 429. Nada fica no arquivo: tudo é gerado aqui.",
+                  "const s = Date.now().toString(36) + \"t\";",
+                  "pm.collectionVariables.set(\"email\", \"troca.\" + s + \"@exemplo.invalid\");",
+                  "pm.collectionVariables.set(\"senha\", \"Tr-\" + s + \"-Aa1!x\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"papel STUDENT, sem tokens e sem senha\", function () { const j = pm.response.json(); pm.expect(j.papel).to.eql(\"STUDENT\"); pm.expect(j).to.not.have.property(\"accessToken\"); pm.expect(j).to.not.have.property(\"senha\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nome\":\"Troca Postman\",\"email\":\"{{email}}\",\"senha\":\"{{senha}}\",\"dataNascimento\":\"2008-05-10\",\"aceiteTermosVersao\":\"{{termosVersao}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Signin do usuário novo (200, guarda os tokens)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", j.accessToken);",
+                  "pm.collectionVariables.set(\"refreshToken\", j.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"senha\":\"{{senha}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/signin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "signin"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
         {
           "name": "Sem token (401)",
           "event": [
