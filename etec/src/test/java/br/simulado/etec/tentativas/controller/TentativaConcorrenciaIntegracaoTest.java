@@ -39,8 +39,6 @@ class TentativaConcorrenciaIntegracaoTest extends AbstractTentativaIntegrationTe
 	private static void exigirOcupadoBemFormado(Response ocupada) {
 		verificarErro(ocupada, 503, "Service Unavailable", "RECURSO_OCUPADO");
 		assertThat(ocupada.header("Retry-After")).isEqualTo("5");
-		// uma linha por ocorrência, para quem roda o teste em laço medir a taxa (sem isso o 503 aceito passaria em silêncio)
-		System.out.println("503 PREVISTO ACEITO (RECURSO_OCUPADO com Retry-After: 5)");
 	}
 
 	/**
