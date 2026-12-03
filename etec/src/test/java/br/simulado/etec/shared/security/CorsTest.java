@@ -160,10 +160,12 @@ class CorsTest {
 	}
 
 	@Test
-	void deve_expor_exatamente_location_e_retry_after_e_nunca_o_curinga() throws Exception {
+	void deve_expor_exatamente_location_retry_after_e_date_e_nunca_o_curinga() throws Exception {
 		for (HttpResponse<String> resposta : java.util.List.of(enviar("GET", "/api/v1/termos/vigente", PERMITIDA, null),
 				enviar("GET", "/api/v1/materias", OUTRA_PERMITIDA, null))) {
-			assertThat(cabecalho(resposta, "Access-Control-Expose-Headers")).isEqualTo("Location, Retry-After");
+			assertThat(cabecalho(resposta, "Access-Control-Expose-Headers")).isEqualTo("Location, Retry-After, Date");
+			// o Date exposto existe de verdade na resposta (D221): o front lê a hora do servidor dele
+			assertThat(cabecalho(resposta, "Date")).as("o servidor manda o Date").isNotNull();
 			assertThat(resposta.headers().map().entrySet().stream()
 					.filter(cabecalho -> cabecalho.getKey().toLowerCase().startsWith("access-control-"))
 					.flatMap(cabecalho -> cabecalho.getValue().stream()))

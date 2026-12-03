@@ -31,13 +31,13 @@ public record TentativaResponse(
 		@Schema(description = "Fim do prazo, definido pelo servidor: início mais a duração da prova.")
 		Instant prazoEm,
 
-		@Schema(description = "Segundos até o prazoEm, arredondados para baixo e nunca negativos; nulo fora de EM_ANDAMENTO.")
+		@Schema(description = "Segundos até o prazoEm, arredondados para baixo e nunca negativos; nulo fora de EM_ANDAMENTO.", nullable = true)
 		Long tempoRestanteSegundos,
 
-		@Schema(description = "Fim da tentativa; nulo enquanto está em andamento.")
+		@Schema(description = "Fim da tentativa; nulo enquanto está em andamento.", nullable = true)
 		Instant finalizadaEm,
 
-		@Schema(description = "Quantidade de acertos; nulo enquanto está em andamento.")
+		@Schema(description = "Quantidade de acertos; nulo enquanto está em andamento.", nullable = true)
 		Integer nota,
 
 		@Schema(description = "As questões fixadas no início, na ordem da prova.")

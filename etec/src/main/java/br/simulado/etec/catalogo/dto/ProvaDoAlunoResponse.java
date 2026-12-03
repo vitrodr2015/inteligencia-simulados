@@ -25,13 +25,13 @@ public record ProvaDoAlunoResponse(
 		@Schema(description = "Título da prova.")
 		String titulo,
 
-		@Schema(description = "Banca, ou nulo se não informada.")
+		@Schema(description = "Banca, ou nulo se não informada.", nullable = true)
 		String banca,
 
-		@Schema(description = "Ano, ou nulo se não informado.")
+		@Schema(description = "Ano, ou nulo se não informado.", nullable = true)
 		Integer ano,
 
-		@Schema(description = "Semestre (1 ou 2), ou nulo se não informado.")
+		@Schema(description = "Semestre (1 ou 2), ou nulo se não informado.", nullable = true)
 		Integer semestre,
 
 		@Schema(description = "Duração em minutos.")
@@ -40,7 +40,7 @@ public record ProvaDoAlunoResponse(
 		@Schema(description = "Quantidade de questões da prova.")
 		int quantidadeQuestoes,
 
-		@Schema(description = "Endereço da fonte, ou nulo se não informado.")
+		@Schema(description = "Endereço da fonte, ou nulo se não informado.", nullable = true)
 		String fonteUrl,
 
 		@Schema(description = "Publicação, em UTC com três casas de milissegundos.")

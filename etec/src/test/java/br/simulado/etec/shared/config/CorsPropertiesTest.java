@@ -90,7 +90,7 @@ class CorsPropertiesTest {
 	}
 
 	@Test
-	void deve_configurar_metodos_cabecalhos_max_age_sem_credenciais_e_location_exposto() {
+	void deve_configurar_metodos_cabecalhos_max_age_sem_credenciais_e_os_tres_cabecalhos_expostos() {
 		contexto().withPropertyValues("app.cors.allowed-origins=https://app.exemplo.invalid").run(ctx -> {
 			assertThat(ctx).hasNotFailed();
 			var configuracoes = ((UrlBasedCorsConfigurationSource) ctx.getBean(CorsConfigurationSource.class))
@@ -102,7 +102,7 @@ class CorsPropertiesTest {
 			assertThat(configuracao.getAllowedHeaders()).containsExactly("Authorization", "Content-Type");
 			assertThat(configuracao.getAllowCredentials()).isFalse();
 			assertThat(configuracao.getMaxAge()).isEqualTo(3600L);
-			assertThat(configuracao.getExposedHeaders()).containsExactly("Location", "Retry-After");
+			assertThat(configuracao.getExposedHeaders()).containsExactly("Location", "Retry-After", "Date");
 			assertThat(ctx.getBean("corsFilter")).isInstanceOf(CorsFilter.class);
 		});
 	}
