@@ -22,4 +22,8 @@ ALTER TABLE refresh_token
     -- O IS NOT NULL é necessário: com motivo_revogacao NULL (linha ativa) a comparação dá "desconhecido", e o CHECK do MySQL
     -- só recusa o resultado FALSO, então sem ele uma linha ATIVA com reaproveitado_em passaria.
     ADD CONSTRAINT ck_refresh_token_reaproveitado CHECK (reaproveitado_em IS NULL
-        OR (motivo_revogacao IS NOT NULL AND motivo_revogacao = 'ROTACAO'));
+        OR (motivo_revogacao IS NOT NULL AND motivo_revogacao = 'ROTACAO')),
+    -- Rede de segurança (Q12): um sucessor só existe em linha JÁ revogada (a lógica grava os dois no mesmo UPDATE). NÃO restringe o
+    -- motivo: a revogação em massa (logout, troca de senha, exclusão, reuso) só toca linhas ativas e nunca reescreve motivo. Escrito
+    -- sem NULL ambíguo: com substituido_por_jti NULL a primeira parte é verdadeira; com valor, só passa se revogado_em NÃO é NULL.
+    ADD CONSTRAINT ck_refresh_token_sucessor CHECK (substituido_por_jti IS NULL OR revogado_em IS NOT NULL);

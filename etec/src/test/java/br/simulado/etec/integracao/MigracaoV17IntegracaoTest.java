@@ -31,6 +31,8 @@ class MigracaoV17IntegracaoTest extends AbstractIntegrationTest {
 
 	private static final String CHECK_REAPROVEITADO = "ck_refresh_token_reaproveitado";
 
+	private static final String CHECK_SUCESSOR = "ck_refresh_token_sucessor";
+
 	private static final String CHECK_MOTIVO = "ck_refresh_token_motivo";
 
 	private static final String CHECK_REVOGACAO = "ck_refresh_token_revogacao";
@@ -88,6 +90,14 @@ class MigracaoV17IntegracaoTest extends AbstractIntegrationTest {
 				+ ", UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))", usuario, motivo);
 	}
 
+	/** Uma linha com sucessor; {@code revogadoEm} e {@code motivo} nulos = linha ativa (só o 'NULL' literal vale para a data). */
+	private int inserirComSucessor(long usuario, String revogadoEm, String motivo) {
+		return banco.update("INSERT INTO refresh_token (jti, usuario_id, expira_em, revogado_em, motivo_revogacao, "
+				+ "substituido_por_jti, criado_em, atualizado_em) VALUES (UNHEX(REPLACE(UUID(), '-', '')), ?, "
+				+ "'2030-01-01 00:00:00.000', " + revogadoEm + ", ?, UNHEX(REPLACE(UUID(), '-', '')), "
+				+ "UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))", usuario, motivo);
+	}
+
 	private List<Map<String, Object>> linhasAntigas() {
 		return banco.queryForList("SELECT id, HEX(jti) AS jti, usuario_id, expira_em, revogado_em, motivo_revogacao, criado_em, "
 				+ "atualizado_em FROM refresh_token ORDER BY id");
@@ -120,6 +130,7 @@ class MigracaoV17IntegracaoTest extends AbstractIntegrationTest {
 		assertThat(banco.queryForList("SELECT substituido_por_jti, reaproveitado_em FROM refresh_token")).hasSize(6)
 				.allSatisfy(linha -> assertThat(linha.values()).containsOnlyNulls());
 		assertThat(checks(CHECK_REAPROVEITADO)).isEqualTo(1);
+		assertThat(checks(CHECK_SUCESSOR)).isEqualTo(1);
 		assertThat(checks(CHECK_MOTIVO)).as("o CHECK dos motivos foi recriado, uma só vez").isEqualTo(1);
 		assertThat(checks(CHECK_REVOGACAO)).as("o CHECK da revogação continua").isEqualTo(1);
 	}
@@ -197,6 +208,45 @@ class MigracaoV17IntegracaoTest extends AbstractIntegrationTest {
 				.isInstanceOf(DataAccessException.class).hasMessageContaining(CHECK_REAPROVEITADO);
 		assertThat(banco.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE reaproveitado_em IS NOT NULL", Integer.class))
 				.isZero();
+	}
+
+	@Test
+	void deve_recusar_no_banco_sucessor_em_linha_ativa_por_insert_e_por_update() {
+		migrarAte("17");
+		long aluno = usuario();
+
+		assertThatThrownBy(() -> inserirComSucessor(aluno, "NULL", null)).isInstanceOf(DataAccessException.class)
+				.hasMessageContaining(CHECK_SUCESSOR);
+
+		refreshAntigo(aluno, null);
+		assertThatThrownBy(() -> banco.update("UPDATE refresh_token SET substituido_por_jti = UNHEX(REPLACE(UUID(), '-', ''))"))
+				.isInstanceOf(DataAccessException.class).hasMessageContaining(CHECK_SUCESSOR);
+		assertThat(banco.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE substituido_por_jti IS NOT NULL", Integer.class))
+				.isZero();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "ROTACAO", "LOGOUT", "REUSO", "TROCA_SENHA", "EXCLUSAO", "REAPROVEITAMENTO" })
+	void deve_aceitar_sucessor_em_linha_revogada_com_qualquer_motivo(String motivo) {
+		migrarAte("17");
+		long aluno = usuario();
+
+		assertThatCode(() -> inserirComSucessor(aluno, "UTC_TIMESTAMP(3)", motivo)).doesNotThrowAnyException();
+		assertThat(banco.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE substituido_por_jti IS NOT NULL", Integer.class))
+				.isEqualTo(1);
+	}
+
+	@Test
+	void deve_deixar_o_update_de_revogacao_em_massa_passar_em_linha_com_sucessor() {
+		migrarAte("17");
+		long aluno = usuario();
+		inserirComSucessor(aluno, "UTC_TIMESTAMP(3)", "ROTACAO");
+		refreshAntigo(aluno, null);
+
+		assertThatCode(() -> banco.update("UPDATE refresh_token SET revogado_em = UTC_TIMESTAMP(3), motivo_revogacao = 'REUSO' "
+				+ "WHERE usuario_id = ? AND revogado_em IS NULL", aluno)).doesNotThrowAnyException();
+		assertThat(banco.queryForList("SELECT motivo_revogacao FROM refresh_token ORDER BY id")).extracting(l -> l.get("motivo_revogacao"))
+				.containsExactly("ROTACAO", "REUSO");
 	}
 
 }

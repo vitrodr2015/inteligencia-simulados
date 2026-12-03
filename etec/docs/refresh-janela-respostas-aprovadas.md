@@ -16,6 +16,9 @@ Mudança de segurança: o trabalho segue em etapas, com parada depois de cada bl
 - **Q8** A regra do front (não repetir um refresh de resultado desconhecido depois de `janela - margem`, cerca de 20 s contados do primeiro envio; depois disso ir ao login SEM reapresentar o token) fica registrada para a fatia 2 do front; a coleção Postman `auth` ganha casos novos (app em `PT3S` só para "depois da janela"), mas isso é etapa posterior.
 - **Q9** Prioridade: esta fatia (0b) vem ANTES da fatia 1 do front, para o `etec/docs/openapi.json` já nascer final.
 - **Q10 (ajuste novo, muda a migration):** um token revogado POR UM REAPROVEITAMENTO (o T1 que foi substituído por T2) NÃO é elegível a reaproveitamento. Apresentá-lo é REUSO (D134, revoga tudo). Motivo: sem isso atacante e legítimo se alternam, cada um reaproveitando o token revogado do outro dentro de 30 s, e a corrida deixa de ser detectável, contra o que o item C3 do plano afirmava. Custo aceito: duas abas sem coordenação, em que a aba que segurava T1 volta depois, caem em REUSO (o front serializa com Web Locks). O item C3 e a tabela B3 do plano foram corrigidos (nova linha: revogado por reaproveitamento, mesmo dentro da janela, é REUSO).
+- **Q11 (confirma o Q10):** o Q10 fica como **valor novo de motivo, `REAPROVEITAMENTO`**, e não como coluna própria; a V17 segue essa versão.
+- **Q12 (CHECK de rede de segurança na V17):** `ck_refresh_token_sucessor CHECK (substituido_por_jti IS NULL OR revogado_em IS NOT NULL)`: sucessor só em linha revogada, com a semântica de NULL explícita (o MySQL só recusa o resultado FALSO). NÃO restringe o motivo. Conferido no código antes de aplicar: a revogação em massa (`revogarTodosDoUsuario`, usada por reuso, troca de senha e exclusão) e as revogações unitárias só tocam linhas com `revogado_em IS NULL` e nunca reescrevem o motivo de linha já revogada; o CHECK não vira erro 500. A V17 ainda não saiu da branch, então foi editada.
+- **Q13 (REUSO):** passa a valer quando o token apresentado foi revogado por ROTAÇÃO ou REAPROVEITAMENTO e a regra de reaproveitamento não o salva (`foiRotacionado` considera os dois motivos). Revogado por LOGOUT, TROCA_SENHA, REUSO ou EXCLUSAO continua só 401; revogado por ROTAÇÃO dentro da janela cujo sucessor foi encerrado de propósito (logout, troca de senha, reuso, exclusão) também é só 401, sem revogação em massa.
 
 ## Etapas
 
@@ -23,7 +26,8 @@ Mudança de segurança: o trabalho segue em etapas, com parada depois de cada bl
 |---|---|---|
 | 0 | Estas respostas e a cópia do plano corrigido no repositório; nota curta no contrato | feita |
 | 1 | Migration V17, entidade, repositório (métodos novos, sem uso), propriedade com validação e teste de configuração, teste da migration | feita |
-| 2 a 5 | Lógica da rotação e do reaproveitamento, unitários, integração com o relógio de teste, concorrência no MySQL real | depois da revisão |
+| 1b | V17 ganha o CHECK do sucessor (Q12) | feita |
+| 2 a 5 | Lógica da rotação e do reaproveitamento, unitários, integração com o relógio de teste, concorrência no MySQL real | feitas (PR #54, ainda draft), aguardam revisão |
 | 6 | Contrato (decisões D226 em diante, seções 3 e 11), OpenAPI e instantâneo, Postman, `memoria.md` | depois |
 
 ## Como o Q10 foi implementado na migration
