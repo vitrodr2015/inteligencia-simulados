@@ -10,7 +10,7 @@ import { servidor } from './servidor';
 
 const URL_TERMOS = `${window.location.origin}/api/v1/termos/vigente`;
 
-function renderizar(caminho = '/') {
+function renderizar(caminho = '/termos') {
   const consultas = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={consultas}>

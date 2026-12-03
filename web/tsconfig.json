@@ -16,5 +16,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "scripts/verificar-api-real.ts", "vite.config.ts", "vitest.api-real.config.ts"]
 }

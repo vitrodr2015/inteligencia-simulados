@@ -2,6 +2,9 @@ import type { components } from './schema';
 
 type ErrorResponse = components['schemas']['ErrorResponse'];
 
+/** Um campo recusado pela validação (400 VALIDACAO_FALHOU). A `mensagem` do servidor NÃO é mostrada: o texto vem de textos.ts. */
+export type CampoInvalido = components['schemas']['CampoInvalido'];
+
 /** O código estável do erro (ErrorResponse.codigo, tipado pelo contrato gerado). */
 export type CodigoErro = ErrorResponse['codigo'];
 
@@ -10,11 +13,22 @@ export class ErroDaApi extends Error {
   readonly status: number;
   readonly codigo: CodigoErro | null;
 
-  constructor(status: number, codigo: CodigoErro | null) {
+  /** Campos recusados (400). Vazio nos demais erros. */
+  readonly campos: readonly CampoInvalido[];
+  /** Segundos de espera do cabeçalho Retry-After (429 e 503); null se não veio ou não é um inteiro. */
+  readonly esperarSegundos: number | null;
+
+  constructor(
+    status: number,
+    codigo: CodigoErro | null,
+    extras: { campos?: readonly CampoInvalido[]; esperarSegundos?: number | null } = {},
+  ) {
     super(`A API respondeu ${status}${codigo ? ` (${codigo})` : ''}`);
     this.name = 'ErroDaApi';
     this.status = status;
     this.codigo = codigo;
+    this.campos = extras.campos ?? [];
+    this.esperarSegundos = extras.esperarSegundos ?? null;
   }
 }
 
@@ -25,4 +39,28 @@ export function codigoDoCorpo(corpo: unknown): CodigoErro | null {
     if (typeof codigo === 'string') return codigo as CodigoErro;
   }
   return null;
+}
+
+function camposDoCorpo(corpo: unknown): CampoInvalido[] {
+  if (typeof corpo !== 'object' || corpo === null || !('campos' in corpo)) return [];
+  const { campos } = corpo as { campos: unknown };
+  if (!Array.isArray(campos)) return [];
+  return campos.filter(
+    (c): c is CampoInvalido =>
+      typeof c === 'object' && c !== null && typeof (c as { campo?: unknown }).campo === 'string',
+  );
+}
+
+/** Retry-After em segundos inteiros (o contrato usa segundos); qualquer outra forma vira null. */
+export function esperaDoCabecalho(resposta: Response): number | null {
+  const valor = resposta.headers.get('Retry-After');
+  return valor !== null && /^[0-9]+$/.test(valor.trim()) ? Number(valor.trim()) : null;
+}
+
+/** Monta o ErroDaApi de uma resposta de erro: código, campos e espera. Nunca guarda o corpo nem a mensagem do servidor. */
+export function erroDaResposta(corpo: unknown, resposta: Response): ErroDaApi {
+  return new ErroDaApi(resposta.status, codigoDoCorpo(corpo), {
+    campos: camposDoCorpo(corpo),
+    esperarSegundos: esperaDoCabecalho(resposta),
+  });
 }

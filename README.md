@@ -143,7 +143,7 @@ Deve aparecer `linhas_alteradas` com **1** (se for **0**, o e-mail não existe).
 
 ## Front (web/)
 
-O front é um PWA em React + TypeScript (Vite) na pasta `web/`, ao lado do backend (monorepo). **Sprint 4, fatia 1:** só o esqueleto (rotas, layout acessível, cliente tipado gerado do `etec/docs/openapi.json` e uma página que consulta os termos vigentes); ainda não há login nem provas. Comandos e requisitos (Node 26, `npm ci`, `npm run verificar`) em [`web/README.md`](web/README.md); as regras do front estão na seção 13 do `CLAUDE.md`. O CI tem um job próprio, "Front (web)", que roda `npm run verificar` quando algo do front muda.
+O front é um PWA em React + TypeScript (Vite) na pasta `web/`, ao lado do backend (monorepo). **Sprint 4, fatias 1 e 2:** o esqueleto (rotas, layout acessível, cliente tipado gerado do `etec/docs/openapi.json`) e a **autenticação** (cadastro, login, logout, restauração da sessão ao abrir o app, rota protegida e a página inicial "Olá, nome"). O access token vive só na memória e o refresh só em IndexedDB, com um refresh por vez entre as abas e a regra dos ~20 s (D239 a D244); ainda não há provas. Comandos e requisitos (Node 26, `npm ci`, `npm run verificar`) em [`web/README.md`](web/README.md); as regras do front estão na seção 13 do `CLAUDE.md`. O CI tem um job próprio, "Front (web)", que roda `npm run verificar` quando algo do front muda.
 
 ## Como rodar os testes
 

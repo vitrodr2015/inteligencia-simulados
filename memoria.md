@@ -308,7 +308,7 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 
 ### Sprint 4, fatia 0 (backend antes do front), branch `chore/api-pre-front`
 
-- **Respostas aprovadas Q1 a Q22** em `etec/docs/sprint4-respostas-aprovadas.md` (monorepo `web/`, tokens, cliente gerado, PWA, fila offline, `Date` no CORS etc.); decisões do backend **D221 a D225**; a janela do refresh (Q5) usou **D226 a D233** (seção abaixo) a fatia 1 do front (esqueleto do `web/`) usou **D234 a D238** e a próxima é a D239. Q18 (Android e iPhone) pendente do usuário.
+- **Respostas aprovadas Q1 a Q22** em `etec/docs/sprint4-respostas-aprovadas.md` (monorepo `web/`, tokens, cliente gerado, PWA, fila offline, `Date` no CORS etc.); decisões do backend **D221 a D225**; a janela do refresh (Q5) usou **D226 a D233** (seção abaixo) a fatia 1 do front (esqueleto do `web/`) usou **D234 a D238**, a fatia 2 (autenticação) usou **D239 a D244** e a próxima é a D245. Q18 (Android e iPhone) pendente do usuário.
 - **OpenAPI com `required` correto (D223):** toda propriedade de esquema de RESPOSTA é required (a API devolve todo campo, inclusive `null`, D73), o null é declarado por campo com `@Schema(nullable = true)`, e `ErrorResponse.campos`/`detalhes` são os únicos opcionais. Quem manda é o JSON real: `OpenApiRespostasReaisIntegracaoTest` percorre os fluxos com HTTP real e confronta cada resposta com o esquema gerado (chave sempre presente está em required, required sempre presente, sem chave fora do esquema, null só onde o tipo aceita, todo anulável foi visto nulo, todo esquema alcançável foi amostrado). **Regra: DTO de saída novo ou campo novo exige amostra no teste.**
 - **Erros no OpenAPI (D224):** 401 e 403 em toda rota autenticada, 429 só nas cinco rotas com limite, 503 `RECURSO_OCUPADO` com `Retry-After` em toda rota com banco (menos `GET /termos/vigente`), todos com o `ErrorResponse`. **21 asserções do `SwaggerLigadoTest` que diziam que 401/403 NÃO estavam documentados foram invertidas** (decisão do responsável: a Sprint 2 só documentava o que o código da rota devolvia); o teste confere também que todo status que a API devolveu nos fluxos está documentado.
 - **`Date` no CORS (D221):** `Location, Retry-After, Date`. Conferido na aplicação real: preflight e resposta normal trazem a lista, e o `Date` vem na resposta.
@@ -335,6 +335,15 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **CI:** um `ci.yml` com dois jobs sempre executados; "Front (web)" decide por dentro (muda `web/**`, o instantâneo ou o `ci.yml`?) e só entra no ruleset depois de uma semana estável. Dependabot ganhou o npm.
 - **Sabotagens (7, passo certo em cada):** instantâneo sem regenerar (api:check), erro de tipo (tipos), `any` (lint), arquivo mal formatado (formatar), teste quebrado (test), `dangerouslySetInnerHTML` (guarda) e erro 5xx sem tratamento (testes do estado de erro). Uma tentativa (`Math.random`) caiu no lint em vez do teste e foi trocada; o README do próprio `web/` também foi pego pelo prettier.
 - **Próxima:** fatia 2, autenticação (login, tokens em memória/IndexedDB, refresh com Web Locks e a regra do D233).
+
+### Sprint 4, fatia 2 (autenticação no front), branch `feat/web-autenticacao`
+
+- **O que é:** cadastro (`/cadastro`, com os termos vigentes e o aceite), login (`/entrar`), logout, restauração da sessão ao abrir o app (estado "restaurando", sem piscar o login), rota protegida (`/`, "Olá, nome" via `GET /me`) com volta à página pedida; a página de termos da fatia 1 passou a ser pública em `/termos`.
+- **Sessão (D239 a D244):** access só em memória (no gerente de sessão); refresh só em IndexedDB (`idb`), banco único versionado com o objeto `sessao`; um refresh por vez entre abas (`navigator.locks`, com fallback na aba) relendo o IndexedDB; single-flight por aba; regra dos ~20 s com o marcador `atualizandoDesde`; renovação reativa (401 NAO_AUTENTICADO, um refresh, uma repetição, sem laço); perda de sessão sem reapresentar o refresh; logout que apaga a sessão local mesmo com a rede caída; aviso entre abas por BroadcastChannel (só o tipo do evento).
+- **Dependências novas:** `idb` 8.0.4 e `fake-indexeddb` 6.2.8 (dev), as duas aprovadas.
+- **Verificação real (sem navegador):** `npm run api:real` (fora do CI) contra a API de verdade com MySQL descartável: termos, cadastro, login, /me, renovação, recarregar, restauração, resposta perdida dentro da janela, erros e logout. Achado: a versão dos termos só é conferida depois dos outros campos (400 com `campos` = `aceiteTermosVersao`). Fica para a fatia 8 (Playwright): CORS do navegador, Web Locks e BroadcastChannel entre abas de verdade, IndexedDB real, foco e leitor de tela.
+- **Sem lógica de menores:** a data de nascimento é coletada e a decisão jurídica (D24) segue pendente.
+- **Próxima:** fatia 3, lista de provas e iniciar tentativa.
 
 ## Pendências
 
