@@ -59,3 +59,66 @@ jobs:
             etec/target/surefire-reports
             etec/target/failsafe-reports
           if-no-files-found: ignore
+
+  # Front (web/). Roda SEMPRE, para poder virar check obrigatório sem travar PR que só mexe no backend:
+  # o primeiro passo decide por dentro se há o que verificar; se não há, termina com sucesso.
+  web:
+    name: Front (web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detectar mudança que afeta o front
+        id: mudou
+        shell: bash
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          ANTES_PUSH: ${{ github.event.before }}
+        run: |
+          # Caminhos que fazem o front precisar de nova verificação.
+          padroes=(':(top)web' ':(top)etec/docs/openapi.json' ':(top).github/workflows/ci.yml')
+          if [ "$EVENTO" = "pull_request" ]; then
+            base="$BASE_PR"
+          else
+            base="$ANTES_PUSH"
+          fi
+          if [ -z "$base" ] || [[ "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "Não foi possível determinar a base da comparação; assumindo que o front mudou."
+            echo "mudou=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENTO" = "pull_request" ]; then
+            alterados=$(git diff --name-only "$base...HEAD" -- "${padroes[@]}") || alterados="?"
+          else
+            alterados=$(git diff --name-only "$base" HEAD -- "${padroes[@]}") || alterados="?"
+          fi
+          if [ -z "$alterados" ]; then
+            echo "Nada em web/, etec/docs/openapi.json nem no ci.yml mudou: não há o que verificar no front."
+            echo "mudou=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Mudou (o front será verificado):"
+            echo "$alterados"
+            echo "mudou=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configurar Node (versão do .nvmrc)
+        if: steps.mudou.outputs.mudou == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar dependências (npm ci)
+        if: steps.mudou.outputs.mudou == 'true'
+        working-directory: web
+        run: npm ci
+
+      - name: Verificar (api:check, formatar, lint, tipos, testes, build)
+        if: steps.mudou.outputs.mudou == 'true'
+        working-directory: web
+        run: npm run verificar

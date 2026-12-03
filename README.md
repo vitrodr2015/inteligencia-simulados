@@ -141,6 +141,10 @@ Deve aparecer `linhas_alteradas` com **1** (se for **0**, o e-mail não existe).
 
 **CORS.** A variável `CORS_ALLOWED_ORIGINS` (propriedade `app.cors.allowed-origins`) lista as origens de navegador permitidas, separadas por vírgula, no formato `http(s)://domínio[:porta]` (sem barra nem caminho). **Vazia (o padrão) = sem CORS.** A aplicação não sobe com `*` nem com origem fora do formato, e, com o perfil `prod`, só aceita `https`. Exemplo para um front local: `CORS_ALLOWED_ORIGINS=http://localhost:5173`. Origem, método ou cabeçalho não permitido recebe 403 `ACESSO_NEGADO`. O front em outra origem consegue ler os cabeçalhos `Location` e `Retry-After` (D180). Os relatórios das chamadas reais estão em `etec/docs/relatorio-chamadas-auth.md` e `etec/docs/relatorio-chamadas-autorizacao.md`.
 
+## Front (web/)
+
+O front é um PWA em React + TypeScript (Vite) na pasta `web/`, ao lado do backend (monorepo). **Sprint 4, fatia 1:** só o esqueleto (rotas, layout acessível, cliente tipado gerado do `etec/docs/openapi.json` e uma página que consulta os termos vigentes); ainda não há login nem provas. Comandos e requisitos (Node 26, `npm ci`, `npm run verificar`) em [`web/README.md`](web/README.md); as regras do front estão na seção 13 do `CLAUDE.md`. O CI tem um job próprio, "Front (web)", que roda `npm run verificar` quando algo do front muda.
+
 ## Como rodar os testes
 
 Rode a partir de `etec/` (no PowerShell/cmd use `mvnw.cmd` em vez de `./mvnw`).
