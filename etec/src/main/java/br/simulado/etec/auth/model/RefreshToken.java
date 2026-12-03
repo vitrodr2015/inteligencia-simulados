@@ -48,6 +48,14 @@ public class RefreshToken {
 	@Column(name = "motivo_revogacao", length = 20)
 	private MotivoRevogacao motivoRevogacao;
 
+	/** O jti do sucessor direto (V17), gravado por UPDATE condicional na rotação e no reaproveitamento; nunca pelo JPA. */
+	@Column(name = "substituido_por_jti", insertable = false, updatable = false)
+	private UUID substituidoPorJti;
+
+	/** Quando o único reaproveitamento deste token foi concedido (V17); só uma linha ROTACAO tem isso. Nunca gravado pelo JPA. */
+	@Column(name = "reaproveitado_em", insertable = false, updatable = false)
+	private Instant reaproveitadoEm;
+
 	@CreatedDate
 	@Column(name = "criado_em", nullable = false, updatable = false)
 	private Instant criadoEm;
@@ -84,6 +92,14 @@ public class RefreshToken {
 
 	public MotivoRevogacao getMotivoRevogacao() {
 		return motivoRevogacao;
+	}
+
+	public UUID getSubstituidoPorJti() {
+		return substituidoPorJti;
+	}
+
+	public Instant getReaproveitadoEm() {
+		return reaproveitadoEm;
 	}
 
 	/** Nunca mostra o jti inteiro: o identificador de um refresh não vai para log nem para mensagem. */

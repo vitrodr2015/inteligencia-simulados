@@ -124,7 +124,10 @@ public class AuthService {
 	 * transação que insere o novo. Todo caso de falha é o mesmo 401 TOKEN_INVALIDO. O usuário é recarregado do banco (excluído
 	 * = 401), a versão do token tem de ser a dele (D136) e um access token enviado aqui dá 401 (D107).
 	 *
-	 * <p><b>Reuso (D134):</b> se o refresh já foi ROTACIONADO, é sinal de roubo: revoga TODOS os refresh do usuário e
+	 * <p><b>Janela de reaproveitamento:</b> um refresh recém-rotacionado e cujo sucessor ainda não foi usado pode ser trocado UMA vez
+	 * na janela ({@code app.sessoes.janela-de-reaproveitamento}), com um par novo; a lógica e a tabela de casos estão no {@link SessaoService}.
+	 *
+	 * <p><b>Reuso (D134):</b> se o refresh já foi ROTACIONADO (ou substituído por um reaproveitamento) e a janela não o salva, é sinal de roubo: revoga TODOS os refresh do usuário e
 	 * incrementa a versão do token (derruba os access vivos), numa transação própria que TERMINA antes de a exceção sair
 	 * daqui, e só então responde 401. Refresh vencido, desconhecido ou revogado por outro motivo dá só 401.
 	 */

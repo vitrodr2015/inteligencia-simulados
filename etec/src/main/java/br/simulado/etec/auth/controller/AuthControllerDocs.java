@@ -58,13 +58,13 @@ public interface AuthControllerDocs {
 	ResponseEntity<TokensResponse> signin(SigninRequest dados, HttpServletRequest requisicao);
 
 	@Operation(summary = "Troca o refresh token por um par novo",
-			description = "O refresh vai só no corpo. Um access token enviado aqui dá 401. Cada refresh vale uma vez só: o usado é revogado. A resposta leva Cache-Control: no-store.")
+			description = "O refresh vai só no corpo. Um access token enviado aqui dá 401. Cada refresh vale uma vez só: o usado é revogado. Exceção, a janela de reaproveitamento (D226 a D229): um refresh já trocado pode ser reapresentado UMA vez nos primeiros 30 s depois da troca (padrão, configurável no servidor), enquanto o refresh que a troca gerou ainda não foi usado; nesse caso a resposta é 200 com um par NOVO e o refresh gerado antes é revogado (um só refresh vivo). O access token do par antigo não muda e vale até vencer. O cliente não deve repetir um refresh de resultado desconhecido depois de cerca de 20 s (D233). A resposta leva Cache-Control: no-store.")
 	@ApiResponse(responseCode = "200", description = "Par de tokens novo.",
 			content = @Content(schema = @Schema(implementation = TokensResponse.class)))
 	@ApiResponse(responseCode = "400", description = "Refresh token ausente, nulo ou que não é texto.",
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "401",
-			description = "Refresh inválido, vencido, revogado (rotação, logout, troca de senha ou reuso), de outro tipo, de versão antiga ou de usuário excluído (TOKEN_INVALIDO). Reapresentar um refresh JÁ ROTACIONADO revoga todas as sessões do usuário (D49).",
+			description = "Refresh inválido, vencido, revogado (rotação, logout, troca de senha ou reuso), de outro tipo, de versão antiga ou de usuário excluído (TOKEN_INVALIDO). Reapresentar um refresh JÁ ROTACIONADO que a janela não cobre (fora da janela, já reaproveitado, com o refresh seguinte já usado, ou já substituído por um reaproveitamento) revoga todas as sessões do usuário (D49, D134). Se o refresh gerado pela troca foi encerrado de propósito (por exemplo, logout), é só 401, sem revogação em massa.",
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "429",
 			description = "Limite de tentativas excedido (LIMITE_EXCEDIDO). Espere o tempo do cabeçalho Retry-After (segundos) e tente de novo; o bloqueio expira sozinho. A resposta é a mesma para e-mail existente e inexistente.",

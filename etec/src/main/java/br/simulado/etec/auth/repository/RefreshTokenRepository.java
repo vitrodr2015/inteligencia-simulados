@@ -31,6 +31,40 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 			+ "where r.jti = :jti and r.revogadoEm is null and r.expiraEm > :agora")
 	int revogarSeAtivo(@Param("jti") UUID jti, @Param("agora") Instant agora, @Param("motivo") MotivoRevogacao motivo);
 
+	/**
+	 * Rotação (V17): como {@link #revogarSeAtivo}, mas já grava o jti do sucessor no mesmo UPDATE. Devolve 1 para quem ganhou.
+	 * AINDA NÃO é usado pela lógica (etapa seguinte).
+	 */
+	@Transactional
+	@Modifying(flushAutomatically = true)
+	@Query("update RefreshToken r set r.revogadoEm = :agora, r.motivoRevogacao = br.simulado.etec.auth.model.MotivoRevogacao.ROTACAO, r.atualizadoEm = :agora, "
+			+ "r.substituidoPorJti = :sucessor where r.jti = :jti and r.revogadoEm is null and r.expiraEm > :agora")
+	int revogarPorRotacao(@Param("jti") UUID jti, @Param("agora") Instant agora, @Param("sucessor") UUID sucessor);
+
+	/**
+	 * Concede o UM reaproveitamento (Q3) de um refresh já rotacionado: só se foi revogado por ROTACAO (nunca por REAPROVEITAMENTO,
+	 * Q10), ainda não foi reaproveitado, tem sucessor (Q7: linha anterior à V17 não qualifica) e a rotação foi há no máximo a janela
+	 * ({@code limiteDaJanela} = agora menos a janela). Devolve 1 para quem ganhou e 0 para todos os outros. AINDA NÃO é usado.
+	 */
+	@Transactional
+	@Modifying(flushAutomatically = true)
+	@Query("update RefreshToken r set r.reaproveitadoEm = :agora, r.atualizadoEm = :agora where r.jti = :jti "
+			+ "and r.motivoRevogacao = br.simulado.etec.auth.model.MotivoRevogacao.ROTACAO and r.reaproveitadoEm is null "
+			+ "and r.substituidoPorJti is not null and r.revogadoEm >= :limiteDaJanela and r.expiraEm > :agora")
+	int reaproveitarSeNaJanela(@Param("jti") UUID jti, @Param("agora") Instant agora,
+			@Param("limiteDaJanela") Instant limiteDaJanela);
+
+	/**
+	 * Revoga o sucessor ainda ativo com o motivo REAPROVEITAMENTO e grava o par novo que o substituiu (um só filho vivo, Q1).
+	 * Devolve 1 se o sucessor estava ativo e 0 se já foi usado, revogado ou venceu. AINDA NÃO é usado.
+	 */
+	@Transactional
+	@Modifying(flushAutomatically = true)
+	@Query("update RefreshToken r set r.revogadoEm = :agora, r.motivoRevogacao = br.simulado.etec.auth.model.MotivoRevogacao.REAPROVEITAMENTO, "
+			+ "r.atualizadoEm = :agora, r.substituidoPorJti = :novoSucessor where r.jti = :jti and r.revogadoEm is null "
+			+ "and r.expiraEm > :agora")
+	int revogarSucessorSeAtivo(@Param("jti") UUID jti, @Param("agora") Instant agora, @Param("novoSucessor") UUID novoSucessor);
+
 	/** Revoga todos os refresh ainda não revogados do usuário (D49). Devolve quantos revogou. */
 	@Transactional
 	@Modifying(flushAutomatically = true)

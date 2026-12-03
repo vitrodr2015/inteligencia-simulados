@@ -71,6 +71,9 @@ app:
   # A limpeza agendada dos refresh tokens fica DESLIGADA nos testes (o teste chama o método direto, com o relógio de teste).
   sessoes:
     limpeza-ativa: false
+    # A janela de reaproveitamento fica DESLIGADA no contexto compartilhado (Q4): os testes de sessão seguem provando a D134 pura.
+    # Os contextos dedicados (AppDeLimite, relógio de teste) ligam a janela por argumento. O padrão de produção é conferido no yml real.
+    janela-de-reaproveitamento: PT0S
 
 # Swagger desligado por padrão, como em produção; os testes do Swagger ligam por propriedade.
 server:

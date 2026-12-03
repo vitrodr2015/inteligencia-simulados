@@ -3,13 +3,14 @@
 Memória do projeto: regras, decisões, estado e pendências. Reler "Estado" e "Pendências" a cada passo.
 Nunca colocar valor sensível aqui; usar marcadores (`<senha>`, `<IP>`).
 
-Última atualização: 2026-12-01
+Última atualização: 2026-12-03
 
 ## Regras (resumo; a fonte é o `CLAUDE.md`)
 
 - Um passo por vez; plano antes de codar.
 - Prova antes de "pronto" (teste passando ou resposta real).
 - Nada de segredo no repositório, em log ou em chat.
+- Decisão do chat também entra no prompt: o que o responsável decide na conversa é gravado no documento de respostas aprovadas e repetido no prompt seguinte, para não depender da memória da sessão.
 - Trabalho por branch e PR; nunca commitar na `main`.
 - Ação irreversível (merge na `main`, deploy, infraestrutura) só com confirmação explícita, que não vale para a próxima.
 - Commit/push só quando o usuário pedir (regra atual do `CLAUDE.md`).
@@ -307,7 +308,7 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 
 ### Sprint 4, fatia 0 (backend antes do front), branch `chore/api-pre-front`
 
-- **Respostas aprovadas Q1 a Q22** em `etec/docs/sprint4-respostas-aprovadas.md` (monorepo `web/`, tokens, cliente gerado, PWA, fila offline, `Date` no CORS etc.); decisões do backend **D221 a D225**; a próxima é a D226. Q18 (Android e iPhone) pendente do usuário. A janela do refresh (Q5) tem plano próprio e **parada** antes de qualquer código.
+- **Respostas aprovadas Q1 a Q22** em `etec/docs/sprint4-respostas-aprovadas.md` (monorepo `web/`, tokens, cliente gerado, PWA, fila offline, `Date` no CORS etc.); decisões do backend **D221 a D225**; a janela do refresh (Q5) usou **D226 a D233** (seção abaixo) e a próxima é a D234. Q18 (Android e iPhone) pendente do usuário.
 - **OpenAPI com `required` correto (D223):** toda propriedade de esquema de RESPOSTA é required (a API devolve todo campo, inclusive `null`, D73), o null é declarado por campo com `@Schema(nullable = true)`, e `ErrorResponse.campos`/`detalhes` são os únicos opcionais. Quem manda é o JSON real: `OpenApiRespostasReaisIntegracaoTest` percorre os fluxos com HTTP real e confronta cada resposta com o esquema gerado (chave sempre presente está em required, required sempre presente, sem chave fora do esquema, null só onde o tipo aceita, todo anulável foi visto nulo, todo esquema alcançável foi amostrado). **Regra: DTO de saída novo ou campo novo exige amostra no teste.**
 - **Erros no OpenAPI (D224):** 401 e 403 em toda rota autenticada, 429 só nas cinco rotas com limite, 503 `RECURSO_OCUPADO` com `Retry-After` em toda rota com banco (menos `GET /termos/vigente`), todos com o `ErrorResponse`. **21 asserções do `SwaggerLigadoTest` que diziam que 401/403 NÃO estavam documentados foram invertidas** (decisão do responsável: a Sprint 2 só documentava o que o código da rota devolvia); o teste confere também que todo status que a API devolveu nos fluxos está documentado.
 - **`Date` no CORS (D221):** `Location, Retry-After, Date`. Conferido na aplicação real: preflight e resposta normal trazem a lista, e o `Date` vem na resposta.
@@ -315,6 +316,16 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Instantâneo do contrato (D225):** `etec/docs/openapi.json`, normalizado (sem `servers`, chaves e tags em ordem, LF). `OpenApiInstantaneoIntegracaoTest` falha se a API gerar algo diferente. **Atualizar:** na pasta `etec/`, `./mvnw -Dtest=OpenApiInstantaneoIntegracaoTest -Dopenapi.atualizar=true test` (regrava e falha de propósito), revisar o diff, rodar sem a opção e commitar junto da mudança da API. Vale também depois de subir a versão do springdoc. `operationId` passou a `controller_metodo` (o springdoc numerava os repetidos pela ordem de varredura, que muda de máquina para máquina).
 - Os dois testes do OpenAPI usam um **segundo contexto** (`springdoc.api-docs.enabled=true`, o mesmo para os dois). Ligar no contexto compartilhado derrubou 12 casos do `AutorizacaoIntegracaoTest`, que prova que `/v3/api-docs` é negado na configuração padrão (achado da suíte do meio).
 - Texto do contrato corrigido: o stub libera o ADMIN, mas `POST /tentativas` é só do STUDENT (D192); e o "ETEC até a prova ter programa" saiu.
+
+### Janela de reaproveitamento do refresh (D226 a D233), branch `feat/refresh-janela` (PR #54)
+
+- **O que é:** um refresh já rotacionado pode ser reapresentado UMA vez dentro da janela (`app.sessoes.janela-de-reaproveitamento`, padrão PT30S, PT0S desliga e é o valor do contexto de teste compartilhado, teto PT2M validado na subida) e recebe um par NOVO, filho do mesmo; o sucessor anterior é revogado com o motivo novo `REAPROVEITAMENTO`. Fora da janela, no segundo uso, com o sucessor já usado ou com o token já substituído por reaproveitamento (Q10, D229), é REUSO (D134: revoga tudo, sobe a versão, 401). Sucessor encerrado de propósito (logout etc.) é só 401. Mudança de segurança: respostas aprovadas Q1 a Q17 em `etec/docs/refresh-janela-respostas-aprovadas.md`, plano corrigido em `etec/docs/plano-refresh-janela.md`, decisões D226 a D233 no contrato (seções 3 e 11).
+- **Modelo (V17, aditiva):** `substituido_por_jti`, `reaproveitado_em`, motivo novo, `ck_refresh_token_reaproveitado` e `ck_refresh_token_sucessor`. **Achado:** o CHECK do MySQL só recusa o resultado FALSO, então `reaproveitado_em IS NULL OR motivo = 'ROTACAO'` deixava passar uma linha ATIVA (motivo NULL dá "desconhecido"); o teste da migration achou e o CHECK foi escrito com `IS NOT NULL` explícito.
+- **Lógica (`SessaoService`):** rotação grava o sucessor no mesmo UPDATE; reaproveitamento em uma transação, na ordem de locks T0, T1, T2, com rollback sem exceção (`setRollbackOnly`) quando perde; `foiRotacionado` decide REUSO ou só 401 fora da transação. O par gerado antes da rotação normal é reaproveitado como T2 (Q14). Casos de borda fail-closed (Q15). A `versao_token` NÃO sobe no reaproveitamento; o access do par antigo vale até vencer.
+- **Concorrência (MySQL real, HTTP real, invariantes no banco em toda rodada):** dois reaproveitamentos do mesmo T0 (um ganha), reaproveitamento contra rotação de T1, contra logout de T1 (100 rodadas com atraso aleatório de 0 a 12 ms: os dois desfechos ocorrem e são só contados, Q17), duas abas (as duas passam) e três abas (a terceira cai no REUSO, comportamento documentado). Nenhum 503 apareceu.
+- **Sabotagens:** as 12 (incluindo a do `setRollbackOnly`, Q16) derrubaram o teste certo. Duas só caíram depois de REFORÇAR testes: "uma vez só" e "reaproveitar refresh de outro usuário" tinham camadas redundantes no código, então foram criados `RefreshTokenReaproveitamentoRepositorioIntegracaoTest` (cada condição dos três UPDATE, sozinha) e um unitário do dono da linha.
+- **Postman (coleção `auth`, pasta nova de 18 pedidos):** o caso "depois da janela" espera entre a troca e a reapresentação (`setTimeout` no pré-requisito, 4000 ms ou `janelaEsperaMs`); rode a API com `APP_SESSOES_JANELA_DE_REAPROVEITAMENTO=PT3S`. Verificação real: as 7 coleções contra a API real, 664 pedidos e 1.227 asserções, 0 falhas; o log real não tem token, jti, e-mail nem senha e tem os INFO e WARN esperados.
+- **Monitorar em produção (checklist de deploy, D231):** a taxa de INFO "Refresh reaproveitado na janela" e a de WARN "Refresh reutilizado" (por motivo). **Regra do front (D233, fatia 2):** não repetir um refresh de resultado desconhecido depois de cerca de 20 s e ir ao login sem reapresentá-lo; um refresh por vez entre as abas (Web Locks).
 
 ## Pendências
 

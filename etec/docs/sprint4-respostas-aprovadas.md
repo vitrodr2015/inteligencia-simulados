@@ -2,7 +2,7 @@
 
 Decisões do responsável para as dúvidas Q1 a Q22 do plano da Sprint 4 (React + Vite + TypeScript, PWA). **Valem como decisão aprovada.** O contrato (`contrato-api-fase1.md`) cita este arquivo; o que cada fatia implementa ganha número (D...) na própria fatia.
 
-A fatia 0 (backend antes do front) usou D221 a D225; a numeração seguinte começa na **D226**. Nenhuma migration na fatia 0.
+A fatia 0 (backend antes do front) usou D221 a D225; a janela do refresh (Q5) usou **D226 a D233** (ver `refresh-janela-respostas-aprovadas.md`); a numeração seguinte começa na **D234**. Nenhuma migration na fatia 0.
 
 ## Respostas
 
@@ -12,7 +12,7 @@ A fatia 0 (backend antes do front) usou D221 a D225; a numeração seguinte come
 | Q2 | Um só `ci.yml` com dois jobs sempre executados: o atual, intacto ("Build e testes"), e o `web`, que decide por dentro se trabalha. Incluir o `web` no ruleset só depois de uma semana estável (decisão do usuário). | 1 | |
 | Q3 | npm; Node LTS em `.nvmrc` e `engines` (conferir qual é LTS na data); o `CLAUDE.md` ganha as regras do front como primeira ação da fatia 1. | 1 | |
 | Q4 | Access token em memória; refresh token em IndexedDB; apagar no logout e no 401 `TOKEN_INVALIDO`. Cookie `HttpOnly` fica como decisão da fase 2. Não existe armazenamento em JS à prova de XSS: a defesa real é CSP estrita, renderização segura das questões e as proteções da API. O refresh dura 24 h e isso será revisto depois do beta. | 2 | |
-| Q5 | Janela de cerca de 30 s (configurável) em que o reuso do refresh recém-rotacionado emite par novo, sem revogação em massa; passada a janela, o reuso revoga tudo (D134). No front, um só refresh por vez entre as abas (Web Locks, com releitura do IndexedDB). **Mudança de segurança:** plano antes, depois parada e suítes completas. | plano próprio; depois da fatia 0 | plano escrito antes do código; vira D... na implementação |
+| Q5 | Janela de cerca de 30 s (configurável) em que o reuso do refresh recém-rotacionado emite par novo, sem revogação em massa; passada a janela, o reuso revoga tudo (D134). No front, um só refresh por vez entre as abas (Web Locks, com releitura do IndexedDB). **Mudança de segurança:** plano antes, depois parada e suítes completas. | plano próprio; depois da fatia 0 | plano escrito antes do código; D226 a D233 (e `refresh-janela-respostas-aprovadas.md`) |
 | Q6 | `openapi-typescript` + `openapi-fetch`; instantâneo versionado `etec/docs/openapi.json`; teste no backend que falha quando a API muda sem o instantâneo; o job `web` roda `api:gen` e falha se o cliente não estiver em dia. | 0 e 1 | D225 |
 | Q7 | Expor o `Date` no CORS. O cronômetro usa o `tempoRestanteSegundos` e o deslocamento do servidor; o servidor continua decidindo pelo instante de chegada. | 0 e 4 | D221 |
 | Q8 | Guardar a tentativa ativa (questões sem gabarito e respostas) no IndexedDB para reabrir offline; apagar ao encerrar e no logout, com aviso em "Sair" se houver pendentes. | 5 | |
