@@ -1,15 +1,32 @@
 import { Route, Routes } from 'react-router';
+import { ProvedorDeAutenticacao } from './auth/ContextoDeAutenticacao';
+import { RotaProtegida, RotaPublica } from './auth/Rotas';
 import { Layout } from './Layout';
+import { Cadastrar } from './paginas/Cadastrar';
+import { Entrar } from './paginas/Entrar';
 import { Inicio } from './paginas/Inicio';
 import { NaoEncontrada } from './paginas/NaoEncontrada';
+import { Painel } from './paginas/Painel';
+import type { Gerente } from './sessao/gerente';
+import { obterGerente } from './sessao/instancia';
 
-export function App() {
+/** `gerente` só é passado nos testes; no app vale o da aba. */
+export function App({ gerente }: { gerente?: Gerente }) {
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<Inicio />} />
-        <Route path="*" element={<NaoEncontrada />} />
-      </Route>
-    </Routes>
+    <ProvedorDeAutenticacao gerente={gerente ?? obterGerente()}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route element={<RotaProtegida />}>
+            <Route index element={<Painel />} />
+          </Route>
+          <Route element={<RotaPublica />}>
+            <Route path="entrar" element={<Entrar />} />
+            <Route path="cadastro" element={<Cadastrar />} />
+          </Route>
+          <Route path="termos" element={<Inicio />} />
+          <Route path="*" element={<NaoEncontrada />} />
+        </Route>
+      </Routes>
+    </ProvedorDeAutenticacao>
   );
 }

@@ -26,8 +26,8 @@ function renderizar(caminho: string) {
 }
 
 describe('rotas e layout', () => {
-  it('deve mostrar a página inicial na rota /', async () => {
-    renderizar('/');
+  it('deve mostrar a página de termos na rota /termos', async () => {
+    renderizar('/termos');
 
     expect(
       await screen.findByRole('heading', { level: 1, name: textos.inicio.titulo }),

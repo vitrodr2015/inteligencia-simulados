@@ -1,0 +1,300 @@
+import type { Middleware } from 'openapi-fetch';
+import type { criarCliente } from '../api/cliente';
+import { codigoDoCorpo, erroDaResposta, esperaDoCabecalho } from '../api/erro';
+import type { components } from '../api/schema';
+import type { Armazenamento } from './armazenamento';
+import type { Bloqueio } from './bloqueio';
+import type { Canal, TipoDeEvento } from './canal';
+
+export type Usuario = components['schemas']['UsuarioResponse'];
+export type DadosDeCadastro = components['schemas']['RegistroRequest'];
+type Api = ReturnType<typeof criarCliente>;
+type Tokens = components['schemas']['TokensResponse'];
+
+/**
+ * REGRA DOS ~20 s (D233 e D241). O servidor aceita reapresentar UMA vez um refresh já rotacionado durante 30 s (D227, janela
+ * contada a partir da rotação). O cliente usa só 20 s, contados do PRIMEIRO envio: os 10 s que sobram cobrem a latência de
+ * ida (o pedido repetido tem de CHEGAR antes de a janela fechar) e a diferença entre o relógio local e o do servidor. Passado
+ * esse tempo, reapresentar o refresh seria REUSO e derrubaria todas as sessões do aluno (D134): vai-se ao login sem reapresentar.
+ */
+export const LIMITE_DO_MARCADOR_MS = 20_000;
+
+/** Tempo máximo de espera de refresh e logout. Tem de ser menor que a margem de 10 s da regra acima. */
+export const TEMPO_LIMITE_DA_CHAMADA_MS = 10_000;
+
+const BLOQUEIO_DO_REFRESH = 'simulados-etec-refresh';
+const ROTAS_DE_AUTENTICACAO = '/api/v1/auth/';
+
+export type ResultadoDaRenovacao = 'renovado' | 'perdida';
+export type MotivoDoEncerramento = 'sair' | 'perdida';
+
+/**
+ * O refresh não deu resposta conclusiva (rede caída, tempo esgotado, 5xx, 429 ou 503). A sessão NÃO foi perdida: dentro dos
+ * ~20 s do primeiro envio uma nova tentativa reapresenta o mesmo refresh; depois disso a próxima renovação manda ao login.
+ */
+export class ErroDeRenovacao extends Error {
+  readonly status: number | null;
+  readonly esperarSegundos: number | null;
+
+  constructor(status: number | null, esperarSegundos: number | null = null) {
+    super(
+      status === null
+        ? 'Falha de rede ao renovar a sessão'
+        : `Falha ao renovar a sessão (${status})`,
+    );
+    this.name = 'ErroDeRenovacao';
+    this.status = status;
+    this.esperarSegundos = esperarSegundos;
+  }
+}
+
+export interface Dependencias {
+  api: Api;
+  armazenamento: Armazenamento;
+  bloqueio: Bloqueio;
+  canal: Canal;
+  /** Relógio local em ms; injetável para testar a regra dos ~20 s. */
+  agora?: () => number;
+}
+
+function ehRotaDeAutenticacao(pedido: Request): boolean {
+  return new URL(pedido.url).pathname.startsWith(ROTAS_DE_AUTENTICACAO);
+}
+
+async function codigoDaResposta(resposta: Response): Promise<string | null> {
+  try {
+    return codigoDoCorpo(await resposta.clone().json());
+  } catch {
+    return null;
+  }
+}
+
+export function criarGerente({
+  api,
+  armazenamento,
+  bloqueio,
+  canal,
+  agora = Date.now,
+}: Dependencias) {
+  /**
+   * O access token vive SÓ aqui, na memória (D239). Nunca vai para estado do React, cache do React Query, chave de query, URL,
+   * armazenamento, log nem mensagem de erro. Recarregar a página o zera: a restauração pega outro com o refresh.
+   */
+  let access: string | null = null;
+  let renovacaoEmVoo: Promise<ResultadoDaRenovacao> | null = null;
+  const ouvintes = new Set<(motivo: MotivoDoEncerramento) => void>();
+
+  function avisarOuvintes(motivo: MotivoDoEncerramento) {
+    for (const ouvinte of ouvintes) ouvinte(motivo);
+  }
+
+  /** Encerra a sessão LOCAL: zera o access primeiro (síncrono, não depende de nada), apaga o objeto da sessão e avisa. */
+  async function encerrarLocal(motivo: MotivoDoEncerramento) {
+    access = null;
+    try {
+      await armazenamento.apagarSessao();
+    } finally {
+      canal.emitir(motivo === 'sair' ? 'encerrada' : 'perdida');
+      avisarOuvintes(motivo);
+    }
+  }
+
+  // Outra aba encerrou a sessão: o objeto já foi apagado por ela; aqui só se zera a memória e se avisa a interface.
+  canal.ouvir((tipo: TipoDeEvento) => {
+    access = null;
+    avisarOuvintes(tipo === 'perdida' ? 'perdida' : 'sair');
+  });
+
+  async function renovarSobBloqueio(): Promise<ResultadoDaRenovacao> {
+    // SEMPRE relê o refresh atual do IndexedDB aqui dentro: outra aba pode ter rotacionado enquanto esta esperava o bloqueio,
+    // e o que esta aba tinha na memória já pode estar invalidado (D240).
+    const sessao = await armazenamento.lerSessao();
+    if (sessao === null) {
+      access = null;
+      return 'perdida';
+    }
+
+    const agoraMs = agora();
+    if (
+      sessao.atualizandoDesde !== null &&
+      agoraMs - sessao.atualizandoDesde > LIMITE_DO_MARCADOR_MS
+    ) {
+      // Um envio sem resposta conhecida, de mais de ~20 s atrás: NÃO reapresenta (seria reuso, D134). Login.
+      await encerrarLocal('perdida');
+      return 'perdida';
+    }
+
+    // Marca o primeiro envio ANTES de enviar; uma repetição dentro dos 20 s mantém o marcador original.
+    await armazenamento.gravarSessao({
+      refreshToken: sessao.refreshToken,
+      atualizandoDesde: sessao.atualizandoDesde ?? agoraMs,
+    });
+
+    let resultado;
+    try {
+      resultado = await api.POST('/api/v1/auth/refresh', {
+        body: { refreshToken: sessao.refreshToken },
+        signal: AbortSignal.timeout(TEMPO_LIMITE_DA_CHAMADA_MS),
+      });
+    } catch {
+      // Rede caída ou tempo esgotado: resultado DESCONHECIDO. O marcador fica gravado.
+      throw new ErroDeRenovacao(null);
+    }
+
+    const { data, response } = resultado;
+    if (data !== undefined) {
+      access = data.accessToken;
+      await armazenamento.gravarSessao({ refreshToken: data.refreshToken, atualizandoDesde: null });
+      return 'renovado';
+    }
+    if (response.status === 401 || response.status === 400) {
+      // TOKEN_INVALIDO (ou pedido que o servidor não aceita): a sessão acabou. Login, sem reapresentar o refresh (D233).
+      await encerrarLocal('perdida');
+      return 'perdida';
+    }
+    if (response.status === 429 || response.status === 503) {
+      // O servidor recusou ANTES de processar (limite de abuso ou transação desfeita, D129 e D176): o refresh continua como
+      // estava, então o marcador volta ao valor anterior em vez de começar a contar os 20 s.
+      await armazenamento.gravarSessao(sessao);
+      throw new ErroDeRenovacao(response.status, esperaDoCabecalho(response));
+    }
+    // Qualquer outro erro (5xx): o servidor pode ter processado. Resultado desconhecido, marcador mantido.
+    throw new ErroDeRenovacao(response.status);
+  }
+
+  /**
+   * Renova o access token. Várias chamadas ao mesmo tempo NA MESMA ABA dividem UMA só requisição (single-flight); entre abas
+   * quem manda é o bloqueio (D240).
+   */
+  function renovar(): Promise<ResultadoDaRenovacao> {
+    renovacaoEmVoo ??= bloqueio(BLOQUEIO_DO_REFRESH, renovarSobBloqueio).finally(() => {
+      renovacaoEmVoo = null;
+    });
+    return renovacaoEmVoo;
+  }
+
+  async function instalarPar(tokens: Tokens) {
+    // Sob o mesmo bloqueio do refresh, para um refresh de outra aba não sobrescrever (nem ser sobrescrito por) o par novo.
+    await bloqueio(BLOQUEIO_DO_REFRESH, async () => {
+      access = tokens.accessToken;
+      await armazenamento.gravarSessao({
+        refreshToken: tokens.refreshToken,
+        atualizandoDesde: null,
+      });
+    });
+  }
+
+  /**
+   * Renovação REATIVA (D242). Anexa o access em toda chamada autenticada e, se ela volta 401 NAO_AUTENTICADO, faz UM refresh e
+   * repete a chamada UMA vez. É seguro repetir mesmo o que não é idempotente (um POST): 401 quer dizer que o servidor não
+   * processou o pedido. A repetição vai direto pelo fetch, fora do cliente, então não passa de novo por este middleware: não
+   * existe laço. As rotas /auth/* (signin, cadastro, refresh, logout) não carregam token e nunca são repetidas.
+   */
+  const copiasParaRepetir = new WeakMap<Request, Request>();
+  const middleware: Middleware = {
+    onRequest({ request }) {
+      if (ehRotaDeAutenticacao(request)) return undefined;
+      if (access !== null) request.headers.set('Authorization', `Bearer ${access}`);
+      copiasParaRepetir.set(request, request.clone());
+      return request;
+    },
+    async onResponse({ request, response }) {
+      const copia = copiasParaRepetir.get(request);
+      if (copia === undefined) return undefined; // rota de autenticação: sem repetição
+      copiasParaRepetir.delete(request);
+      if (response.status !== 401 || (await codigoDaResposta(response)) !== 'NAO_AUTENTICADO')
+        return undefined;
+
+      const enviado = request.headers.get('Authorization');
+      // Se outra chamada já renovou enquanto esta voava, o access da memória é mais novo que o enviado: basta repetir.
+      const jaRenovado = access !== null && enviado !== `Bearer ${access}`;
+      if (!jaRenovado && (await renovar()) === 'perdida') return undefined; // a sessão já foi encerrada; o 401 segue
+      if (access === null) return undefined;
+
+      copia.headers.set('Authorization', `Bearer ${access}`);
+      const repetida = await globalThis.fetch(copia);
+      // 401 de novo com o access recém-renovado: a sessão não se sustenta. Encerra, sem tentar mais nada.
+      if (repetida.status === 401) await encerrarLocal('perdida');
+      return repetida;
+    },
+  };
+
+  return {
+    middleware,
+    renovar,
+
+    /** POST /auth/signin. Erro HTTP vira ErroDaApi; falha de rede propaga. A senha não fica guardada em lugar nenhum. */
+    async entrar(email: string, senha: string): Promise<void> {
+      const { data, error, response } = await api.POST('/api/v1/auth/signin', {
+        body: { email, senha },
+      });
+      if (data === undefined) throw erroDaResposta(error, response);
+      await instalarPar(data);
+    },
+
+    /** POST /auth/register (201 com o usuário, sem tokens: o aluno entra depois pelo signin, D23). */
+    async cadastrar(dados: DadosDeCadastro): Promise<Usuario> {
+      const { data, error, response } = await api.POST('/api/v1/auth/register', { body: dados });
+      if (data === undefined) throw erroDaResposta(error, response);
+      return data;
+    },
+
+    /** GET /me. */
+    async carregarUsuario(): Promise<Usuario> {
+      const { data, error, response } = await api.GET('/api/v1/me');
+      if (data === undefined) throw erroDaResposta(error, response);
+      return data;
+    },
+
+    /**
+     * Restauração ao abrir o app: há sessão gravada? Então renova pelo bloqueio (a regra dos ~20 s vale aqui dentro).
+     * Pode lançar ErroDeRenovacao (resultado desconhecido): a interface mostra "tentar de novo" sem ir ao login.
+     */
+    async restaurar(): Promise<'sem-sessao' | 'restaurada' | 'perdida'> {
+      if ((await armazenamento.lerSessao()) === null) return 'sem-sessao';
+      return (await renovar()) === 'renovado' ? 'restaurada' : 'perdida';
+    },
+
+    /**
+     * Logout (D243): chama POST /auth/logout com o refresh (o servidor revoga só ele, D135) e apaga a sessão local
+     * INDEPENDENTE do resultado da chamada: rede caída não pode manter o aluno logado.
+     */
+    async sair(): Promise<void> {
+      access = null;
+      try {
+        await bloqueio(BLOQUEIO_DO_REFRESH, async () => {
+          const sessao = await armazenamento.lerSessao();
+          if (sessao === null) return;
+          try {
+            await api.POST('/api/v1/auth/logout', {
+              body: { refreshToken: sessao.refreshToken },
+              signal: AbortSignal.timeout(TEMPO_LIMITE_DA_CHAMADA_MS),
+            });
+          } catch {
+            // Sem rede: o refresh no servidor expira sozinho (24 h). Seguimos para apagar a sessão local.
+          }
+        });
+      } finally {
+        await encerrarLocal('sair');
+      }
+    },
+
+    /** Perda de sessão por decisão da interface (por exemplo, GET /me recusado de vez). */
+    perderSessao: () => encerrarLocal('perdida'),
+
+    /** Chamado quando a sessão termina aqui OU em outra aba (BroadcastChannel). Devolve a função que cancela. */
+    aoEncerrar(ouvinte: (motivo: MotivoDoEncerramento) => void): () => void {
+      ouvintes.add(ouvinte);
+      return () => ouvintes.delete(ouvinte);
+    },
+
+    /** Só para testes e guardas: há access em memória? (Nunca devolve o token.) */
+    temAccess: () => access !== null,
+
+    fechar(): void {
+      canal.fechar();
+    },
+  };
+}
+
+export type Gerente = ReturnType<typeof criarGerente>;

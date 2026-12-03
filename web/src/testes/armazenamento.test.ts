@@ -1,0 +1,91 @@
+import { openDB } from 'idb';
+import { describe, expect, it } from 'vitest';
+import {
+  atualizarEsquema,
+  criarArmazenamento,
+  NOME_DO_BANCO,
+  VERSAO_DO_BANCO,
+} from '../sessao/armazenamento';
+import { TOKEN_DE_REFRESH } from './ajudas';
+
+describe('armazenamento da sessão (IndexedDB)', () => {
+  it('deve gravar, ler e apagar a sessão', async () => {
+    const arm = criarArmazenamento();
+    expect(await arm.lerSessao()).toBeNull();
+
+    await arm.gravarSessao({ refreshToken: TOKEN_DE_REFRESH(1), atualizandoDesde: null });
+    expect(await arm.lerSessao()).toEqual({
+      refreshToken: TOKEN_DE_REFRESH(1),
+      atualizandoDesde: null,
+    });
+
+    await arm.apagarSessao();
+    expect(await arm.lerSessao()).toBeNull();
+    await arm.fechar();
+  });
+
+  it('deve guardar o marcador atualizandoDesde junto do refresh e trocá-lo ao regravar', async () => {
+    const arm = criarArmazenamento();
+    await arm.gravarSessao({ refreshToken: TOKEN_DE_REFRESH(1), atualizandoDesde: 123 });
+    expect((await arm.lerSessao())?.atualizandoDesde).toBe(123);
+
+    await arm.gravarSessao({ refreshToken: TOKEN_DE_REFRESH(2), atualizandoDesde: null });
+    expect(await arm.lerSessao()).toEqual({
+      refreshToken: TOKEN_DE_REFRESH(2),
+      atualizandoDesde: null,
+    });
+    await arm.fechar();
+  });
+
+  it('deve compartilhar a sessão entre duas conexões ao mesmo banco (duas abas)', async () => {
+    const aba1 = criarArmazenamento();
+    const aba2 = criarArmazenamento();
+    await aba1.gravarSessao({ refreshToken: TOKEN_DE_REFRESH(7), atualizandoDesde: null });
+
+    expect((await aba2.lerSessao())?.refreshToken).toBe(TOKEN_DE_REFRESH(7));
+    await aba1.fechar();
+    await aba2.fechar();
+  });
+
+  it('deve criar um banco único e versionado com o objeto separado da sessão', async () => {
+    const arm = criarArmazenamento();
+    await arm.lerSessao();
+    await arm.fechar();
+
+    const banco = await openDB(NOME_DO_BANCO);
+    expect(banco.version).toBe(VERSAO_DO_BANCO);
+    expect([...banco.objectStoreNames]).toEqual(['sessao']);
+    banco.close();
+  });
+
+  it('deve manter a sessão quando o banco sobe de versão (o upgrade só acrescenta)', async () => {
+    const arm = criarArmazenamento();
+    await arm.gravarSessao({ refreshToken: TOKEN_DE_REFRESH(3), atualizandoDesde: null });
+    await arm.fechar();
+
+    const novo = await openDB(NOME_DO_BANCO, VERSAO_DO_BANCO + 1, {
+      upgrade: (db, antiga) => {
+        atualizarEsquema(db as never, antiga);
+        db.createObjectStore('fila-de-teste');
+      },
+    });
+    expect([...novo.objectStoreNames].sort()).toEqual(['fila-de-teste', 'sessao']);
+    expect(await novo.get('sessao', 'atual')).toEqual({
+      refreshToken: TOKEN_DE_REFRESH(3),
+      atualizandoDesde: null,
+    });
+    novo.close();
+  });
+
+  it('deve descartar e apagar um registro estragado em vez de usá-lo', async () => {
+    const arm = criarArmazenamento();
+    await arm.lerSessao();
+    const banco = await openDB(NOME_DO_BANCO);
+    await banco.put('sessao', { refreshToken: 42 }, 'atual');
+    banco.close();
+
+    expect(await arm.lerSessao()).toBeNull();
+    expect(await arm.lerSessao()).toBeNull();
+    await arm.fechar();
+  });
+});

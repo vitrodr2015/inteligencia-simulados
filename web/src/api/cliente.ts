@@ -1,5 +1,5 @@
 import createClient from 'openapi-fetch';
-import { codigoDoCorpo, ErroDaApi } from './erro';
+import { erroDaResposta } from './erro';
 import type { paths } from './schema';
 
 /** A URL base da API vem de VITE_API_BASE_URL (valor PÚBLICO). Vazio = a mesma origem do app. */
@@ -22,5 +22,5 @@ export const cliente = criarCliente();
 export async function buscarTermosVigentes(api: ReturnType<typeof criarCliente> = cliente) {
   const { data, error, response } = await api.GET('/api/v1/termos/vigente');
   if (data !== undefined) return data;
-  throw new ErroDaApi(response.status, codigoDoCorpo(error));
+  throw erroDaResposta(error, response);
 }
