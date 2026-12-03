@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+
+// Guarda de REGRA (CLAUDE.md, seção 13): varre o código-fonte de web/src. Os termos proibidos são montados em pedaços para que
+// este arquivo não os contenha por extenso.
+const fontes = import.meta.glob(
+  ['/src/**/*.{ts,tsx}', '!/src/api/schema.d.ts', '!/src/testes/guarda.test.ts'],
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  },
+) as Record<string, string>;
+
+const PROIBIDOS: Record<string, string> = {
+  html: 'dangerously' + 'SetInnerHTML',
+  local: 'local' + 'Storage',
+  sessao: 'session' + 'Storage',
+  sanitizador: 'DOM' + 'Purify',
+};
+
+describe('guarda das regras do front', () => {
+  it('deve varrer arquivos de verdade (a guarda não pode passar por não ver nada)', () => {
+    expect(Object.keys(fontes).length).toBeGreaterThan(5);
+    expect(Object.keys(fontes)).toContain('/src/App.tsx');
+  });
+
+  for (const [regra, termo] of Object.entries(PROIBIDOS)) {
+    it(`deve nao existir ${regra} no codigo-fonte de web/src`, () => {
+      const achados = Object.entries(fontes)
+        .filter(([, texto]) => texto.includes(termo))
+        .map(([arquivo]) => arquivo);
+
+      expect(achados).toEqual([]);
+    });
+  }
+
+  it('deve ter todo texto de interface no arquivo unico de textos (nenhum componente com texto solto em portugues)', () => {
+    const componentes = Object.entries(fontes).filter(
+      ([arquivo]) => arquivo.endsWith('.tsx') && !arquivo.includes('/src/main.tsx'),
+    );
+    const comTextoSolto = componentes
+      .filter(([, texto]) =>
+        />\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]+(\s+[a-záéíóúâêôãõç]+)+[.!?…]?\s*</.test(texto),
+      )
+      .map(([arquivo]) => arquivo);
+
+    expect(comTextoSolto).toEqual([]);
+  });
+});

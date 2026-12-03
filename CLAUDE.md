@@ -171,5 +171,20 @@ Rodar de dentro de `etec/` (no PowerShell/cmd use `mvnw.cmd`):
 - A `main` é protegida (ruleset `proteger-main`): só entra por pull request com o check **Build e testes** verde.
 - Nunca commitar direto na `main`/`develop`; sempre por branch e PR.
 - Só fazer commit/push quando o usuário pedir.
-- CI: `.github/workflows/ci.yml` confere o fim de linha no índice (nenhum arquivo de texto com CRLF ou misto) e roda `./mvnw verify`, em PRs e em push na `develop` e na `main`. Dependabot semanal (Maven e Actions).
+- CI: `.github/workflows/ci.yml` confere o fim de linha no índice (nenhum arquivo de texto com CRLF ou misto) e roda `./mvnw verify`, em PRs e em push na `develop` e na `main`. Dependabot semanal (Maven, npm em `web/` e Actions). O job **Front (web)** roda sempre e só trabalha quando muda `web/`, o instantâneo do OpenAPI ou o `ci.yml`; ele ainda não é check obrigatório da `main`.
 - CD: ainda não definido (destino de deploy em aberto).
+
+## 13. Regras do front (web/)
+
+O front é um PWA React em `web/`, ao lado de `etec/` (monorepo). Estas regras valem para tudo que for escrito lá; as de 1 a 8 têm guarda automática (teste, lint ou `api:check`) sempre que possível.
+
+1. **Token:** o access token vive só em memória (variável de módulo) e o refresh só em IndexedDB. NUNCA `localStorage` nem `sessionStorage` para token, e nunca token em log, URL ou mensagem de erro.
+2. **HTML:** proibido `dangerouslySetInnerHTML` e proibido DOMPurify. O texto de questão só vira elementos React pelo conversor próprio das seis tags (`b`, `u`, `i`, `sup`, `sub`, `br`), escapando o resto.
+3. **Tipos da API:** SEMPRE gerados do instantâneo `etec/docs/openapi.json`, nunca escritos nem editados à mão (`web/src/api/schema.d.ts` é gerado). Toda mudança de API no backend atualiza o instantâneo no mesmo PR (D225) e o cliente é regenerado (`npm run api:gen`); o `api:check` falha se estiver defasado.
+4. **Refresh:** um refresh por vez entre as abas (Web Locks, com releitura do IndexedDB). Nunca repetir um refresh de resultado desconhecido depois de cerca de 20 s do primeiro envio; depois disso, ir ao login SEM reapresentar o token (D233).
+5. **Service worker:** NUNCA guarda respostas de `/api`, só o shell do app. A atualização só acontece por pedido do usuário e NUNCA durante uma prova; sem `skipWaiting` automático.
+6. **Textos:** todo texto de interface fica no arquivo único de textos pt-BR (`web/src/textos.ts`), sem i18n.
+7. **Tempo:** o servidor decide o tempo (o instante de chegada); o cliente só exibe (`tempoRestanteSegundos` e o deslocamento do cabeçalho `Date`).
+8. **Conteúdo:** conteúdo REAL de questões nunca entra no repositório (público); só semente FICTÍCIA versionada.
+9. **Dependências:** dependência nova só com justificativa no PR e versão exata (`save-exact`); cada uma entra na fatia que a usa.
+10. **Processo:** vale o mesmo do backend: estimativa por etapa escrita ANTES do código, sabotagens que derrubem o teste certo, nenhum teste removido ou enfraquecido, um processo pesado por vez, e relatório com tabela estimado × real e dúvidas numeradas. O comando único `npm run verificar` (dentro de `web/`) é exatamente o que o CI roda e tem de passar antes do commit.
