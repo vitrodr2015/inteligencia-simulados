@@ -78,6 +78,9 @@ app:
   # Limpeza agendada dos refresh tokens vencidos há mais de 1 dia (Módulo 13B, D137).
   sessoes:
     limpeza-ativa: true
+    # Janela de reaproveitamento do refresh (Q2): por quanto tempo depois de uma rotação o mesmo refresh devolve UM par novo, sem
+    # revogação em massa. PT0S desliga; o teto (PT2M) é validado na subida. O padrão de produção é PT30S (um teste confere).
+    janela-de-reaproveitamento: PT30S
 
 # Inerte até a dependência do springdoc existir.
 springdoc:

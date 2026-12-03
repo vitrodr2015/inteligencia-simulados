@@ -128,6 +128,22 @@ class GuardasDeArquivosReaisTest {
 		}
 	}
 
+	/**
+	 * Janela de reaproveitamento do refresh (Q2 e Q4): o PADRÃO DE PRODUÇÃO, no yml real, é PT30S, escrito no arquivo (sem variável) e
+	 * dentro do teto de 2 minutos; o yml de TESTE a desliga (PT0S), para o contexto compartilhado seguir provando a D134 pura.
+	 */
+	@Test
+	void deve_ter_a_janela_de_reaproveitamento_do_refresh_em_pt30s_no_yml_real_e_desligada_no_de_teste() {
+		String real = yml().getProperty("app.sessoes.janela-de-reaproveitamento");
+		assertThat(real).as("escrita no arquivo, em formato ISO, sem variável").matches("PT[0-9]+[SM]");
+		assertThat(Duration.parse(real)).isEqualTo(Duration.ofSeconds(30)).isLessThanOrEqualTo(Duration.ofMinutes(2));
+
+		String teste = ymlDe(RaizDoProjeto.resolver("src/test/resources/application.yml"))
+				.getProperty("app.sessoes.janela-de-reaproveitamento");
+		assertThat(teste).isEqualTo("PT0S");
+		assertThat(Duration.parse(teste)).isZero();
+	}
+
 	/** D214: o job de expiração está ligado no yml real, com o intervalo e o lote escritos e dentro da faixa, e desligado no de teste. */
 	@Test
 	void deve_ter_o_job_de_expiracao_ligado_no_yml_real_na_faixa_e_desligado_no_de_teste() {

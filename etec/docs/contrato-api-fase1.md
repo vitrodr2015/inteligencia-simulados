@@ -2,7 +2,7 @@ Contrato da API — Fase 1 (v1.0, aprovada)
 
 O contrato é revisado e aprovado antes de qualquer código. Ele é rascunho até a aprovação; a v1.0 é a versão aprovada (D83), e depois dela qualquer mudança é registrada na seção 10. Este é o documento completo da API da fase 1 e não depende de outros.
 
-Estado: versão aprovada (v1.0). Decisões D1 a D225 decididas (D147 implementada junto da D198), exceto D22 e D24 (pendências externas). As respostas aprovadas para a Sprint 3, inclusive as que ainda serão implementadas, estão em sprint3-respostas-aprovadas.md; as da Sprint 4 (PWA), em sprint4-respostas-aprovadas.md.
+Estado: versão aprovada (v1.0). Decisões D1 a D225 decididas (D147 implementada junto da D198), exceto D22 e D24 (pendências externas). As respostas aprovadas para a Sprint 3, inclusive as que ainda serão implementadas, estão em sprint3-respostas-aprovadas.md; as da Sprint 4 (PWA), em sprint4-respostas-aprovadas.md. A janela de reaproveitamento do refresh token (D49 e D134, EM ANDAMENTO: ainda sem lógica) tem as respostas aprovadas em refresh-janela-respostas-aprovadas.md e o plano em plano-refresh-janela.md; as decisões numeradas e o texto das seções 3 e 11 entram na etapa do contrato.
 
 1. Convenções gerais (valem para todas as rotas)
 Tema	Decisão
