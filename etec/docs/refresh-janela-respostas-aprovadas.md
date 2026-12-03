@@ -1,6 +1,6 @@
 # Refresh com janela: respostas aprovadas
 
-Decisões do responsável para as dúvidas do plano da janela de reaproveitamento do refresh token (`plano-refresh-janela.md`, nesta pasta). **Valem como decisão aprovada e substituem as recomendações do plano onde diferirem.** O contrato (`contrato-api-fase1.md`) aponta para este arquivo; as decisões numeradas (D226 em diante) e o texto das seções 3 e 11 entram na etapa do contrato.
+Decisões do responsável para as dúvidas do plano da janela de reaproveitamento do refresh token (`plano-refresh-janela.md`, nesta pasta). **Valem como decisão aprovada e substituem as recomendações do plano onde diferirem.** O contrato (`contrato-api-fase1.md`) aponta para este arquivo; as decisões numeradas são a D226 a D233 do contrato, e o texto das seções 3 e 11 já foi atualizado.
 
 Mudança de segurança: o trabalho segue em etapas, com parada depois de cada bloco (etapas 0 e 1 primeiro).
 
@@ -20,6 +20,11 @@ Mudança de segurança: o trabalho segue em etapas, com parada depois de cada bl
 - **Q12 (CHECK de rede de segurança na V17):** `ck_refresh_token_sucessor CHECK (substituido_por_jti IS NULL OR revogado_em IS NOT NULL)`: sucessor só em linha revogada, com a semântica de NULL explícita (o MySQL só recusa o resultado FALSO). NÃO restringe o motivo. Conferido no código antes de aplicar: a revogação em massa (`revogarTodosDoUsuario`, usada por reuso, troca de senha e exclusão) e as revogações unitárias só tocam linhas com `revogado_em IS NULL` e nunca reescrevem o motivo de linha já revogada; o CHECK não vira erro 500. A V17 ainda não saiu da branch, então foi editada.
 - **Q13 (REUSO):** passa a valer quando o token apresentado foi revogado por ROTAÇÃO ou REAPROVEITAMENTO e a regra de reaproveitamento não o salva (`foiRotacionado` considera os dois motivos). Revogado por LOGOUT, TROCA_SENHA, REUSO ou EXCLUSAO continua só 401; revogado por ROTAÇÃO dentro da janela cujo sucessor foi encerrado de propósito (logout, troca de senha, reuso, exclusão) também é só 401, sem revogação em massa.
 
+- **Q14** O par gerado antes da rotação normal e não persistido pode ser reaproveitado como T2 (nunca foi emitido nem persistido; sem custo extra de assinatura). Mantém.
+- **Q15** Casos de borda fail-closed (sucessor ainda ativo sem reaproveitamento concedido; sucessor ausente na tabela) = REUSO, como a D134 fazia. O WARN novo "sem janela aplicável" (PT0S ou linha anterior à V17) fica.
+- **Q16** O rollback sem exceção (setRollbackOnly) fica, com uma condição: uma sabotagem que remova o setRollbackOnly deve derrubar o teste de integração CERTO (o que prova o reaproveitado_em de T0 voltando a nulo quando o sucessor foi revogado por logout).
+- **Q17** Cenário C da concorrência (reaproveitamento contra logout de T1): mais rodadas (por exemplo 100) com atraso aleatório limitado (de 0 a poucos ms) no logout, para exercitar melhor o ramo em que o reaproveitamento ganha. O teste CONTA os dois desfechos e os relata, mas NÃO exige que os dois ocorram (evita teste instável); as invariantes no banco valem em TODA rodada.
+
 ## Etapas
 
 | Etapa | O que | Estado |
@@ -28,7 +33,7 @@ Mudança de segurança: o trabalho segue em etapas, com parada depois de cada bl
 | 1 | Migration V17, entidade, repositório (métodos novos, sem uso), propriedade com validação e teste de configuração, teste da migration | feita |
 | 1b | V17 ganha o CHECK do sucessor (Q12) | feita |
 | 2 a 5 | Lógica da rotação e do reaproveitamento, unitários, integração com o relógio de teste, concorrência no MySQL real | feitas (PR #54, ainda draft), aguardam revisão |
-| 6 | Contrato (decisões D226 em diante, seções 3 e 11), OpenAPI e instantâneo, Postman, `memoria.md` | depois |
+| 6 | Contrato (D226 a D233, seções 3 e 11), OpenAPI e instantâneo, Postman, sabotagens, `memoria.md` | feita (PR #54) |
 
 ## Como o Q10 foi implementado na migration
 

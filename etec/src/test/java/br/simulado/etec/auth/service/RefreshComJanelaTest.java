@@ -235,6 +235,20 @@ class RefreshComJanelaTest {
 		verify(repositorio).reaproveitarSeNaJanela(jtiT0, AGORA, AGORA.minus(Duration.ofSeconds(90)));
 	}
 
+	@Test
+	void deve_devolver_vazio_sem_revogar_o_sucessor_nem_gravar_quando_a_linha_e_de_outro_usuario() {
+		when(repositorio.revogarPorRotacao(any(), any(), any())).thenReturn(0);
+		when(repositorio.reaproveitarSeNaJanela(any(), any(), any())).thenReturn(1);
+		RefreshToken doOutro = linha(jtiT0, MotivoRevogacao.ROTACAO, AGORA.minusSeconds(5), jtiT1, null);
+		ReflectionTestUtils.setField(doOutro, "usuarioId", 99L);
+		when(repositorio.findByJti(jtiT0)).thenReturn(Optional.of(doOutro));
+
+		assertThat(sessoes(JANELA).rotacionar(claimsDeT0(), aluno)).isEmpty();
+
+		verify(repositorio, never()).revogarSucessorSeAtivo(any(), any(), any());
+		verify(repositorio, never()).save(any());
+	}
+
 	// ----- linhas 3 a 9: quem decide REUSO ou só 401 (foiRotacionado) -----
 
 	@Test

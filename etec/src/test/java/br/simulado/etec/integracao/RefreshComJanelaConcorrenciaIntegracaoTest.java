@@ -18,6 +18,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
@@ -43,6 +45,11 @@ import io.restassured.response.Response;
 class RefreshComJanelaConcorrenciaIntegracaoTest {
 
 	private static final int RODADAS = 30;
+
+	/** O cenário C roda mais rodadas, com atraso aleatório no logout (Q17). */
+	private static final int RODADAS_DO_LOGOUT = 100;
+
+	private static final long ATRASO_MAXIMO_DO_LOGOUT_EM_NANOS = 12_000_000L;
 
 	private static final RelogioDeTeste RELOGIO = new RelogioDeTeste(Instant.parse("2026-11-23T10:00:00Z"));
 
@@ -231,14 +238,18 @@ class RefreshComJanelaConcorrenciaIntegracaoTest {
 		int ok = 0;
 		int rej = 0;
 		int logoutGanhou = 0;
-		for (int rodada = 0; rodada < RODADAS; rodada++) {
+		for (int rodada = 0; rodada < RODADAS_DO_LOGOUT; rodada++) {
 			Sessao s = novaSessao();
 			String t0 = s.tokens().refreshToken();
 			String t1 = rotacionar(t0);
 			int versaoAntes = versao(s.usuarioId());
 
-			List<Resultado> r = simultaneos(List.of(() -> postRefresh(t0),
-					() -> app.http().body("{\"refreshToken\":\"" + t1 + "\"}").post("/api/v1/auth/logout")));
+			// atraso aleatório e curto (0 a 12 ms, sem sleep fixo) só no logout, para o ponto de encontro variar de rodada a rodada
+			long atrasoEmNanos = ThreadLocalRandom.current().nextLong(0, ATRASO_MAXIMO_DO_LOGOUT_EM_NANOS);
+			List<Resultado> r = simultaneos(List.of(() -> postRefresh(t0), () -> {
+				LockSupport.parkNanos(atrasoEmNanos);
+				return app.http().body("{\"refreshToken\":\"" + t1 + "\"}").post("/api/v1/auth/logout");
+			}));
 
 			assertThat(r.get(1).status()).as("o logout é sempre 204").isEqualTo(204);
 			assertThat(versao(s.usuarioId())).as("nenhum dos dois sobe a versão").isEqualTo(versaoAntes);
@@ -256,7 +267,9 @@ class RefreshComJanelaConcorrenciaIntegracaoTest {
 			}
 			invariantes(s);
 		}
-		RESUMO.put("C: reaproveitamento de T0 contra logout de T1", RODADAS + " rodadas; reaproveitamento ganhou " + ok
+		// Os dois desfechos são CONTADOS e relatados, mas nenhum é exigido (evita teste instável); as invariantes valem em toda rodada.
+		assertThat(ok + logoutGanhou).isEqualTo(RODADAS_DO_LOGOUT);
+		RESUMO.put("C: reaproveitamento de T0 contra logout de T1", RODADAS_DO_LOGOUT + " rodadas; reaproveitamento ganhou " + ok
 				+ ", logout ganhou " + logoutGanhou + " (" + rej + " respostas 401)");
 	}
 
