@@ -16,6 +16,7 @@ const PROIBIDOS: Record<string, string> = {
   local: 'local' + 'Storage',
   sessao: 'session' + 'Storage',
   sanitizador: 'DOM' + 'Purify',
+  cookie: 'document.' + 'cookie',
 };
 
 describe('guarda das regras do front', () => {
@@ -33,6 +34,15 @@ describe('guarda das regras do front', () => {
       expect(achados).toEqual([]);
     });
   }
+
+  it('deve nao existir console.* no codigo-fonte do app (nada que receba token ou senha vai ao console)', () => {
+    const achados = Object.entries(fontes)
+      .filter(([arquivo]) => !arquivo.startsWith('/src/testes/'))
+      .filter(([, texto]) => /\bconsole\s*\./.test(texto))
+      .map(([arquivo]) => arquivo);
+
+    expect(achados).toEqual([]);
+  });
 
   it('deve ter todo texto de interface no arquivo unico de textos (nenhum componente com texto solto em portugues)', () => {
     const componentes = Object.entries(fontes).filter(

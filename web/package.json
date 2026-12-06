@@ -17,10 +17,12 @@
     "tipos": "tsc --noEmit",
     "api:gen": "node scripts/api-gen.mjs",
     "api:check": "node scripts/api-check.mjs",
+    "api:real": "vitest run --config vitest.api-real.config.ts",
     "verificar": "npm run api:check && npm run formatar && npm run lint && npm run tipos && npm run test && npm run build"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",
+    "idb": "8.0.4",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -36,6 +38,7 @@
     "@vitejs/plugin-react": "6.3.1",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "fake-indexeddb": "6.2.8",
     "jsdom": "31.0.1",
     "msw": "3.0.8",
     "openapi-typescript": "7.13.0",
