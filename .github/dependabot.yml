@@ -6,6 +6,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # 7.x quebra o JsonPath nos testes (PR #57); migrar numa tarefa própria
+      - dependency-name: io.rest-assured:*
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
