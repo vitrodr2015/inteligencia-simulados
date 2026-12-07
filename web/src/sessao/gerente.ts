@@ -4,7 +4,7 @@ import { codigoDoCorpo, erroDaResposta, esperaDoCabecalho } from '../api/erro';
 import type { components } from '../api/schema';
 import type { Armazenamento } from './armazenamento';
 import type { Bloqueio } from './bloqueio';
-import type { Canal, TipoDeEvento } from './canal';
+import type { Canal, EventoDoCanal } from './canal';
 
 export type Usuario = components['schemas']['UsuarioResponse'];
 export type DadosDeCadastro = components['schemas']['RegistroRequest'];
@@ -24,9 +24,20 @@ export const TEMPO_LIMITE_DA_CHAMADA_MS = 10_000;
 
 const BLOQUEIO_DO_REFRESH = 'simulados-etec-refresh';
 const ROTAS_DE_AUTENTICACAO = '/api/v1/auth/';
+/** Cabeçalho INTERNO (nunca sai pela rede): pede ao middleware que não renove nem repita esta chamada. */
+const MARCA_SEM_RENOVACAO = 'X-Simulados-Sem-Renovacao';
 
 export type ResultadoDaRenovacao = 'renovado' | 'perdida';
-export type MotivoDoEncerramento = 'sair' | 'perdida';
+/** `outra-conta`: outro aluno entrou neste navegador; esta aba perdeu a sessão SEM tocar no registro dele (D245). */
+export type MotivoDoEncerramento = 'sair' | 'perdida' | 'outra-conta';
+
+/** Lançado por carregarUsuario quando o registro da sessão é de OUTRA conta: a aba já perdeu a sessão e avisou a interface. */
+export class SessaoDeOutraConta extends Error {
+  constructor() {
+    super('Outra conta entrou neste navegador');
+    this.name = 'SessaoDeOutraConta';
+  }
+}
 
 /**
  * O refresh não deu resposta conclusiva (rede caída, tempo esgotado, 5xx, 429 ou 503). A sessão NÃO foi perdida: dentro dos
@@ -81,6 +92,17 @@ export function criarGerente({
    * armazenamento, log nem mensagem de erro. Recarregar a página o zera: a restauração pega outro com o refresh.
    */
   let access: string | null = null;
+  /**
+   * O id PÚBLICO da conta com que esta aba está logada (o `id` de GET /me; D245). Não é segredo e não é token. null = ainda não
+   * identificada. Serve para a aba nunca virar outra conta em silêncio quando outro aluno entra neste navegador.
+   */
+  let contaDaAba: string | null = null;
+  /**
+   * Esta aba já encerrou a sessão (logout, perda ou troca de conta) e ainda não entrou nem restaurou de novo. Enquanto for
+   * verdade, NENHUMA renovação acontece: sem conta conhecida, uma renovação tardia (um 401 que chegou depois) leria o registro
+   * de OUTRO aluno que entrou neste navegador e viraria essa conta em silêncio (D245). Só entrar() e restaurar() a desligam.
+   */
+  let encerrada = false;
   let renovacaoEmVoo: Promise<ResultadoDaRenovacao> | null = null;
   const ouvintes = new Set<(motivo: MotivoDoEncerramento) => void>();
 
@@ -88,29 +110,62 @@ export function criarGerente({
     for (const ouvinte of ouvintes) ouvinte(motivo);
   }
 
-  /** Encerra a sessão LOCAL: zera o access primeiro (síncrono, não depende de nada), apaga o objeto da sessão e avisa. */
+  /**
+   * Encerra a sessão LOCAL: zera o access primeiro (síncrono, não depende de nada), apaga o objeto da sessão SE ele for desta
+   * conta e avisa. Se o registro é de OUTRA conta (D245), ele é do outro aluno: não se apaga e não se avisa as outras abas
+   * (o aviso derrubaria a sessão dele).
+   */
   async function encerrarLocal(motivo: MotivoDoEncerramento) {
     access = null;
+    encerrada = true;
+    const conta = contaDaAba;
+    contaDaAba = null;
+    let livre = true;
     try {
-      await armazenamento.apagarSessao();
+      livre = await armazenamento.apagarSessaoDaConta(conta);
     } finally {
-      canal.emitir(motivo === 'sair' ? 'encerrada' : 'perdida');
+      if (livre) canal.emitir({ tipo: motivo === 'sair' ? 'encerrada' : 'perdida' });
       avisarOuvintes(motivo);
     }
   }
 
-  // Outra aba encerrou a sessão: o objeto já foi apagado por ela; aqui só se zera a memória e se avisa a interface.
-  canal.ouvir((tipo: TipoDeEvento) => {
+  /**
+   * Troca de conta (D245): o registro da sessão é de OUTRO aluno. Esta aba larga a sessão SEM enviar esse refresh à API, SEM
+   * apagar o registro (é dele) e SEM avisar as outras abas; zera o access e leva ao login com um aviso próprio.
+   */
+  function perderPorOutraConta() {
     access = null;
-    avisarOuvintes(tipo === 'perdida' ? 'perdida' : 'sair');
+    encerrada = true;
+    contaDaAba = null;
+    avisarOuvintes('outra-conta');
+  }
+
+  canal.ouvir((evento: EventoDoCanal) => {
+    if (evento.tipo === 'entrou') {
+      // Outra aba entrou com uma conta: só quem está logado com OUTRA conta larga a sessão; a mesma conta ignora o evento.
+      if (contaDaAba !== null && evento.contaId !== contaDaAba) perderPorOutraConta();
+      return;
+    }
+    // Outra aba encerrou a sessão: o objeto já foi apagado por ela; aqui só se zera a memória e se avisa a interface.
+    access = null;
+    encerrada = true;
+    contaDaAba = null;
+    avisarOuvintes(evento.tipo === 'perdida' ? 'perdida' : 'sair');
   });
 
   async function renovarSobBloqueio(): Promise<ResultadoDaRenovacao> {
+    // Sessão já encerrada nesta aba: não se toca na API nem no registro (que pode ser de outro aluno agora).
+    if (encerrada) return 'perdida';
     // SEMPRE relê o refresh atual do IndexedDB aqui dentro: outra aba pode ter rotacionado enquanto esta esperava o bloqueio,
     // e o que esta aba tinha na memória já pode estar invalidado (D240).
     const sessao = await armazenamento.lerSessao();
     if (sessao === null) {
       access = null;
+      return 'perdida';
+    }
+    // Troca de conta (D245): o refresh relido é de outro aluno. NÃO o envia, NÃO o apaga: esta aba larga a sessão.
+    if (contaDaAba !== null && sessao.contaId !== undefined && sessao.contaId !== contaDaAba) {
+      perderPorOutraConta();
       return 'perdida';
     }
 
@@ -126,7 +181,7 @@ export function criarGerente({
 
     // Marca o primeiro envio ANTES de enviar; uma repetição dentro dos 20 s mantém o marcador original.
     await armazenamento.gravarSessao({
-      refreshToken: sessao.refreshToken,
+      ...sessao,
       atualizandoDesde: sessao.atualizandoDesde ?? agoraMs,
     });
 
@@ -144,7 +199,11 @@ export function criarGerente({
     const { data, response } = resultado;
     if (data !== undefined) {
       access = data.accessToken;
-      await armazenamento.gravarSessao({ refreshToken: data.refreshToken, atualizandoDesde: null });
+      await armazenamento.gravarSessao({
+        ...sessao,
+        refreshToken: data.refreshToken,
+        atualizandoDesde: null,
+      });
       return 'renovado';
     }
     if (response.status === 401 || response.status === 400) {
@@ -173,15 +232,74 @@ export function criarGerente({
     return renovacaoEmVoo;
   }
 
-  async function instalarPar(tokens: Tokens) {
-    // Sob o mesmo bloqueio do refresh, para um refresh de outra aba não sobrescrever (nem ser sobrescrito por) o par novo.
-    await bloqueio(BLOQUEIO_DO_REFRESH, async () => {
+  /**
+   * Instala o par do signin. Sob o MESMO bloqueio do refresh (para um refresh de outra aba não sobrescrever, nem ser
+   * sobrescrito por, o par novo), lê o GET /me ANTES de gravar: o registro nasce já com o id da conta, e nunca existe um refresh
+   * novo sem dono para outra aba usar sem conferir (D245). Se o perfil não vem, a sessão não é aberta e o refresh é revogado.
+   */
+  async function instalarPar(tokens: Tokens): Promise<Usuario> {
+    const usuario = await bloqueio(BLOQUEIO_DO_REFRESH, async () => {
       access = tokens.accessToken;
+      encerrada = false; // um login explícito reabre a aba
+      contaDaAba = null;
+      const abandonar = async () => {
+        access = null;
+        try {
+          await api.POST('/api/v1/auth/logout', {
+            body: { refreshToken: tokens.refreshToken },
+            signal: AbortSignal.timeout(TEMPO_LIMITE_DA_CHAMADA_MS),
+          });
+        } catch {
+          // Sem rede: o refresh no servidor expira sozinho (24 h).
+        }
+      };
+      let perfil;
+      try {
+        perfil = await api.GET('/api/v1/me', {
+          headers: { [MARCA_SEM_RENOVACAO]: '1' },
+          signal: AbortSignal.timeout(TEMPO_LIMITE_DA_CHAMADA_MS),
+        });
+      } catch (erro) {
+        await abandonar();
+        throw erro;
+      }
+      if (perfil.data === undefined) {
+        await abandonar();
+        throw erroDaResposta(perfil.error, perfil.response);
+      }
+      contaDaAba = perfil.data.id;
       await armazenamento.gravarSessao({
         refreshToken: tokens.refreshToken,
         atualizandoDesde: null,
+        contaId: perfil.data.id,
       });
+      return perfil.data;
     });
+    canal.emitir({ tipo: 'entrou', contaId: usuario.id });
+    return usuario;
+  }
+
+  /**
+   * Esta aba acabou de saber quem é a conta (GET /me). Sob o bloqueio: se o registro já é de OUTRA conta, a aba larga a sessão;
+   * se o registro é antigo (sem id), grava o id; e avisa as outras abas com o evento "entrou" (só o id da conta).
+   */
+  async function identificar(contaId: string): Promise<void> {
+    if (encerrada || contaDaAba === contaId) return; // resposta tardia de uma sessão que já acabou: nada a identificar
+    const aceita = await bloqueio(BLOQUEIO_DO_REFRESH, async () => {
+      if (contaDaAba === contaId) return null; // outra chamada igual já identificou
+      const registro = await armazenamento.lerSessao();
+      if (registro?.contaId !== undefined && registro.contaId !== contaId) {
+        perderPorOutraConta();
+        return false;
+      }
+      contaDaAba = contaId;
+      if (registro !== null && registro.contaId === undefined) {
+        await armazenamento.gravarSessao({ ...registro, contaId });
+      }
+      return true;
+    });
+    if (aceita === false) throw new SessaoDeOutraConta();
+    if (aceita === true) canal.emitir({ tipo: 'entrou', contaId });
   }
 
   /**
@@ -194,8 +312,11 @@ export function criarGerente({
   const middleware: Middleware = {
     onRequest({ request }) {
       if (ehRotaDeAutenticacao(request)) return undefined;
+      const semRenovacao = request.headers.has(MARCA_SEM_RENOVACAO);
+      request.headers.delete(MARCA_SEM_RENOVACAO); // a marca é interna: nunca sai pela rede
       if (access !== null) request.headers.set('Authorization', `Bearer ${access}`);
-      copiasParaRepetir.set(request, request.clone());
+      // Sem cópia guardada, o onResponse não renova nem repete (usado pelo GET /me do signin, que roda sob o bloqueio).
+      if (!semRenovacao) copiasParaRepetir.set(request, request.clone());
       return request;
     },
     async onResponse({ request, response }) {
@@ -220,16 +341,21 @@ export function criarGerente({
   };
 
   return {
+    /** O cliente tipado deste gerente (com o middleware ligado): as telas chamam a API por ele. */
+    api,
     middleware,
     renovar,
 
-    /** POST /auth/signin. Erro HTTP vira ErroDaApi; falha de rede propaga. A senha não fica guardada em lugar nenhum. */
-    async entrar(email: string, senha: string): Promise<void> {
+    /**
+     * POST /auth/signin e GET /me (D245). Erro HTTP vira ErroDaApi; falha de rede propaga. A senha não fica guardada em lugar
+     * nenhum. Devolve o usuário: a sessão só abre se o perfil veio.
+     */
+    async entrar(email: string, senha: string): Promise<Usuario> {
       const { data, error, response } = await api.POST('/api/v1/auth/signin', {
         body: { email, senha },
       });
       if (data === undefined) throw erroDaResposta(error, response);
-      await instalarPar(data);
+      return instalarPar(data);
     },
 
     /** POST /auth/register (201 com o usuário, sem tokens: o aluno entra depois pelo signin, D23). */
@@ -239,10 +365,11 @@ export function criarGerente({
       return data;
     },
 
-    /** GET /me. */
+    /** GET /me. Também identifica a conta desta aba (D245); lança SessaoDeOutraConta se o registro é de outro aluno. */
     async carregarUsuario(): Promise<Usuario> {
       const { data, error, response } = await api.GET('/api/v1/me');
       if (data === undefined) throw erroDaResposta(error, response);
+      await identificar(data.id);
       return data;
     },
 
@@ -251,6 +378,7 @@ export function criarGerente({
      * Pode lançar ErroDeRenovacao (resultado desconhecido): a interface mostra "tentar de novo" sem ir ao login.
      */
     async restaurar(): Promise<'sem-sessao' | 'restaurada' | 'perdida'> {
+      encerrada = false; // abrir o app (ou "tentar de novo") é uma restauração explícita
       if ((await armazenamento.lerSessao()) === null) return 'sem-sessao';
       return (await renovar()) === 'renovado' ? 'restaurada' : 'perdida';
     },
@@ -265,6 +393,9 @@ export function criarGerente({
         await bloqueio(BLOQUEIO_DO_REFRESH, async () => {
           const sessao = await armazenamento.lerSessao();
           if (sessao === null) return;
+          // O registro é de OUTRO aluno (D245): não se revoga o refresh dele, e o encerrarLocal não o apaga.
+          if (contaDaAba !== null && sessao.contaId !== undefined && sessao.contaId !== contaDaAba)
+            return;
           try {
             await api.POST('/api/v1/auth/logout', {
               body: { refreshToken: sessao.refreshToken },

@@ -1,6 +1,6 @@
 # web/ — front do Simulados ETEC
 
-PWA em React + TypeScript (Vite). Estado: esqueleto (fatia 1) e **autenticação** (fatia 2: cadastro, login, logout, restauração da sessão e rota protegida). Ainda não há telas de prova.
+PWA em React + TypeScript (Vite). Estado: esqueleto (fatia 1), **autenticação** (fatia 2: cadastro, login, logout, restauração da sessão e rota protegida) e **lista de provas e iniciar tentativa** (fatia 3). A tela da prova vem na fatia 4: hoje `/tentativas/:id` é só um marcador.
 
 Regras do front: seção 13 do `CLAUDE.md` da raiz.
 
@@ -32,7 +32,13 @@ Regras do front: seção 13 do `CLAUDE.md` da raiz.
 - Um refresh por vez entre as abas (`src/sessao/bloqueio.ts`: `navigator.locks`; sem ele, exclusão mútua só dentro da aba), relendo o refresh do IndexedDB; várias renovações na mesma aba dividem uma requisição.
 - Regra dos ~20 s: um refresh enviado sem resposta conhecida há mais de 20 s NÃO é reapresentado; a sessão termina e o app vai ao login.
 - 401 `NAO_AUTENTICADO`: um refresh e uma repetição da chamada; segunda 401 = sessão perdida. Logout e perda avisam as outras abas por BroadcastChannel (só o tipo do evento).
-- Detalhes e decisões: D239 a D244 em `etec/docs/contrato-api-fase1.md`.
+- **Troca de conta (D245):** o registro da sessão guarda o id público da conta (o `id` de `GET /me`); dentro do bloqueio, se o registro é de OUTRA conta, a aba perde a sessão sem enviar nem apagar o refresh do outro aluno, e o evento `entrou` do canal (só o id, nunca token) faz o mesmo nas outras abas.
+- Detalhes e decisões: D239 a D245 em `etec/docs/contrato-api-fase1.md`.
+
+## Provas (fatia 3)
+
+- A página inicial do STUDENT lista `GET /provas` por "Carregar mais" (React Query, `staleTime` de 60 s, chave sem token); o botão Iniciar chama `POST /tentativas` (D246 e D247). O papel vem de `GET /me`: quem não é STUDENT vê só o aviso e o Sair, sem chamar `/provas` (D248).
+- `src/provas/api.ts` tem as chamadas tipadas; `src/provas/ListaDeProvas.tsx` a lista; `src/paginas/Tentativa.tsx` o marcador de `/tentativas/:id`.
 
 ## Verificação contra a API real
 
@@ -42,7 +48,7 @@ Sem navegador, com o mesmo cliente e os mesmos módulos de sessão (IndexedDB de
 VITE_API_BASE_URL=http://localhost:8099 npm run api:real
 ```
 
-Cria um usuário FICTÍCIO aleatório a cada execução e não imprime token. O que só um navegador prova (CORS, Web Locks e BroadcastChannel entre abas, IndexedDB real) fica para a fatia 8 (Playwright).
+Cria um usuário FICTÍCIO aleatório a cada execução e não imprime token. Os passos da fatia 3 (lista, início, 409, troca de conta) precisam da semente de `e2e/seed.ts`, criada pela própria API com o administrador do banco descartável: suba a API com `ADMIN_EMAIL` e `ADMIN_SENHA` (valores aleatórios só no ambiente, nunca no repositório) e passe as mesmas duas variáveis a `npm run api:real`. A semente é 100% FICTÍCIA (nunca conteúdo real de prova: o repositório é público) e também roda sozinha: `node e2e/seed.ts`. O que só um navegador prova (CORS, Web Locks e BroadcastChannel entre abas, IndexedDB real) fica para a fatia 8 (Playwright).
 
 ## Tipos da API
 

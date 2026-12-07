@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
+import { ListaDeProvas } from '../provas/ListaDeProvas';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
 
@@ -8,6 +9,8 @@ export function Painel() {
   const { estado, sair } = useAutenticacao();
   const [saindo, setSaindo] = useState(false);
   const nome = estado.status === 'logado' ? estado.usuario.nome : '';
+  // D248: só o aluno (STUDENT) usa o app; os outros papéis levam 403 em /provas e /tentativas, então nem se chama a API.
+  const ehAluno = estado.status === 'logado' && estado.usuario.papel === 'STUDENT';
   useTitulo(nome ? textos.painel.titulo(nome) : textos.app.nome);
 
   async function aoSair() {
@@ -23,7 +26,7 @@ export function Painel() {
   return (
     <>
       <h1>{textos.painel.titulo(nome)}</h1>
-      <p>{textos.painel.explicacao}</p>
+      {ehAluno ? <ListaDeProvas /> : <p role="status">{textos.painel.soAlunos}</p>}
       <button type="button" onClick={() => void aoSair()} disabled={saindo}>
         {saindo ? textos.painel.saindo : textos.painel.sair}
       </button>

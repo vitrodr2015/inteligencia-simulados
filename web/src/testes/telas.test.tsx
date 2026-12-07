@@ -24,6 +24,7 @@ const SIGNIN = url('/api/v1/auth/signin');
 const REGISTRO = url('/api/v1/auth/register');
 const LOGOUT = url('/api/v1/auth/logout');
 const ME = url('/api/v1/me');
+const PROVAS = url('/api/v1/provas');
 const TERMOS = url('/api/v1/termos/vigente');
 const TERMOS_FICTICIOS = { versao: 'v1-exemplo', url: 'https://exemplo.invalid/termos' };
 const esperar = (ms: number) => new Promise((resolver) => setTimeout(resolver, ms));
@@ -48,6 +49,16 @@ function apiQueFunciona() {
     http.post(REFRESH, () => HttpResponse.json(parDeTokens(2))),
     http.get(ME, () => HttpResponse.json(USUARIO_FICTICIO)),
     http.post(LOGOUT, () => new HttpResponse(null, { status: 204 })),
+    // A página inicial do aluno lista as provas (fatia 3): aqui, uma lista vazia.
+    http.get(PROVAS, () =>
+      HttpResponse.json({
+        conteudo: [],
+        pagina: 0,
+        tamanho: 20,
+        totalElementos: 0,
+        totalPaginas: 0,
+      }),
+    ),
   );
 }
 
@@ -469,6 +480,43 @@ describe('sair', () => {
       await screen.findByRole('heading', { level: 1, name: textos.entrar.titulo }),
     ).toBeInTheDocument();
     expect(screen.queryByText(textos.sessao.terminou)).not.toBeInTheDocument();
+  });
+
+  it('deve ir ao login com o aviso próprio e limpar o cache quando OUTRO aluno entra em outra aba (D245)', async () => {
+    const canal = 'canal-das-telas-3';
+    const aba = criarAba({ canal });
+    await aba.armazenamento.gravarSessao({
+      refreshToken: TOKEN_DE_REFRESH(0),
+      atualizandoDesde: null,
+    });
+    apiQueFunciona();
+    const { consultas } = renderizar('/', aba);
+    await screen.findByRole('heading', { level: 1, name: /Olá/ });
+    consultas.setQueryData(['dado-do-usuario'], { nome: 'dado em cache da conta A' });
+
+    servidor.use(
+      http.post(SIGNIN, () => HttpResponse.json(parDeTokens(5))),
+      http.get(ME, ({ request }) =>
+        HttpResponse.json(
+          request.headers.get('Authorization')?.endsWith('-5')
+            ? { ...USUARIO_FICTICIO, id: '22222222-2222-4222-8222-222222222222', nome: 'Aluno B' }
+            : USUARIO_FICTICIO,
+        ),
+      ),
+    );
+    const outra = criarAba({ canal });
+    await outra.gerente.entrar(EMAIL_FICTICIO, SENHA_FICTICIA);
+
+    expect(await screen.findByText(textos.sessao.outraConta)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: textos.entrar.titulo }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(textos.sessao.terminou)).not.toBeInTheDocument();
+    expect(consultas.getQueryData(['dado-do-usuario'])).toBeUndefined();
+    // o registro da sessão é o do B e continua lá
+    expect((await aba.armazenamento.lerSessao())?.contaId).toBe(
+      '22222222-2222-4222-8222-222222222222',
+    );
   });
 });
 

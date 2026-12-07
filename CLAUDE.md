@@ -178,7 +178,7 @@ Rodar de dentro de `etec/` (no PowerShell/cmd use `mvnw.cmd`):
 
 O front é um PWA React em `web/`, ao lado de `etec/` (monorepo). Estas regras valem para tudo que for escrito lá; as de 1 a 8 têm guarda automática (teste, lint ou `api:check`) sempre que possível.
 
-1. **Token:** o access token vive só em memória (variável de módulo) e o refresh só em IndexedDB. NUNCA `localStorage` nem `sessionStorage` para token, e nunca token em log, URL ou mensagem de erro.
+1. **Token:** o access token vive só em memória (dentro do gerente de sessão, nunca em armazenamento persistido) e o refresh só em IndexedDB. NUNCA `localStorage` nem `sessionStorage` para token, e nunca token em log, URL ou mensagem de erro.
 2. **HTML:** proibido `dangerouslySetInnerHTML` e proibido DOMPurify. O texto de questão só vira elementos React pelo conversor próprio das seis tags (`b`, `u`, `i`, `sup`, `sub`, `br`), escapando o resto.
 3. **Tipos da API:** SEMPRE gerados do instantâneo `etec/docs/openapi.json`, nunca escritos nem editados à mão (`web/src/api/schema.d.ts` é gerado). Toda mudança de API no backend atualiza o instantâneo no mesmo PR (D225) e o cliente é regenerado (`npm run api:gen`); o `api:check` falha se estiver defasado.
 4. **Refresh:** um refresh por vez entre as abas (Web Locks, com releitura do IndexedDB). Nunca repetir um refresh de resultado desconhecido depois de cerca de 20 s do primeiro envio; depois disso, ir ao login SEM reapresentar o token (D233).

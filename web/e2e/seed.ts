@@ -1,0 +1,187 @@
+// SEMENTE MÍNIMA FICTÍCIA, criada pela própria API (nunca por SQL). Serve à verificação contra a API real (`npm run api:real`)
+// e será reaproveitada e ampliada pelas próximas fatias e pela fatia 8 (Playwright).
+//
+// REGRA DE CONTEÚDO (D249): o repositório é PÚBLICO. Tudo aqui é inventado e original, perguntas triviais de aritmética sem
+// relação com nenhuma prova real. NUNCA colar aqui texto de prova, de questão ou de gabarito reais.
+//
+// As credenciais do administrador vêm SÓ do ambiente (ADMIN_EMAIL e ADMIN_SENHA, as mesmas com que a API subiu num banco
+// descartável) e nunca são impressas. Este arquivo roda sozinho, sem o app:
+//
+//   ADMIN_EMAIL=... ADMIN_SENHA=... VITE_API_BASE_URL=http://localhost:8099 node e2e/seed.ts
+//
+// e também é importado por scripts/verificar-api-real.ts. Só importa tipos do app (apagados na execução), então roda no Node.
+import createClient from 'openapi-fetch';
+import type { components, paths } from '../src/api/schema';
+
+type Alternativa = components['schemas']['AlternativaRequest'];
+
+export interface Semente {
+  readonly materiaId: string;
+  readonly subtopicoId: string;
+  /** Prova PUBLICADA, com 5 questões de múltipla escolha. */
+  readonly provaId: string;
+  readonly tituloDaProva: string;
+  /** Prova em RASCUNHO: o aluno nunca a vê (D191). */
+  readonly rascunhoId: string;
+  readonly quantidadeDeQuestoes: number;
+  readonly duracaoMinutos: number;
+}
+
+const LETRAS = ['A', 'B', 'C', 'D', 'E'] as const;
+
+/** Cinco perguntas inventadas (aritmética simples). A resposta certa de cada uma é a letra indicada. */
+const QUESTOES: ReadonlyArray<{
+  enunciado: string;
+  opcoes: readonly [string, string, string, string, string];
+  gabarito: (typeof LETRAS)[number];
+}> = [
+  { enunciado: 'Quanto é <b>2 + 3</b>?', opcoes: ['4', '5', '6', '7', '8'], gabarito: 'B' },
+  { enunciado: 'Quanto é 10 − 4?', opcoes: ['5', '7', '6', '8', '4'], gabarito: 'C' },
+  { enunciado: 'Quanto é 3 × 4?', opcoes: ['12', '7', '10', '14', '9'], gabarito: 'A' },
+  { enunciado: 'Quanto é 20 ÷ 5?', opcoes: ['2', '3', '5', '4', '6'], gabarito: 'D' },
+  { enunciado: 'Qual destes números é par?', opcoes: ['3', '5', '7', '9', '8'], gabarito: 'E' },
+];
+
+function exigir(nome: string): string {
+  const valor = process.env[nome];
+  if (!valor)
+    throw new Error(`Defina ${nome} no ambiente (valor do banco descartável, nunca de produção).`);
+  return valor;
+}
+
+/**
+ * Cria a semente pela API: matéria, subtópico, uma prova com 5 questões (gabarito aplicado e prova publicada) e uma prova em
+ * rascunho. Cada execução usa nomes novos (sufixo aleatório), então pode rodar de novo no mesmo banco.
+ */
+export async function semear(
+  baseUrl: string,
+  admin: { email: string; senha: string } = {
+    email: exigir('ADMIN_EMAIL'),
+    senha: exigir('ADMIN_SENHA'),
+  },
+): Promise<Semente> {
+  const sufixo = Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+  const api = createClient<paths>({ baseUrl });
+
+  const entrada = await api.POST('/api/v1/auth/signin', {
+    body: { email: admin.email, senha: admin.senha },
+  });
+  if (entrada.data === undefined) {
+    throw new Error(`O signin do administrador foi recusado (${entrada.response.status}).`);
+  }
+  const autorizacao = { Authorization: `Bearer ${entrada.data.accessToken}` };
+  const cabecalhos = { headers: autorizacao };
+
+  async function dar<T>(
+    passo: string,
+    chamada: Promise<{ data?: T; response: Response }>,
+  ): Promise<T> {
+    const { data, response } = await chamada;
+    if (data === undefined) throw new Error(`Semente: ${passo} falhou (${response.status}).`);
+    return data;
+  }
+
+  const materia = await dar(
+    'matéria',
+    api.POST('/api/v1/materias', {
+      ...cabecalhos,
+      body: {
+        nome: `Matemática fictícia ${sufixo}`,
+        descricao: 'Matéria inventada para os testes.',
+      },
+    }),
+  );
+  const subtopico = await dar(
+    'subtópico',
+    api.POST('/api/v1/subtopicos', {
+      ...cabecalhos,
+      body: { materiaId: materia.id, nome: `Contas simples ${sufixo}` },
+    }),
+  );
+
+  const tituloDaProva = `Simulado fictício ${sufixo}`;
+  const duracaoMinutos = 30;
+  const prova = await dar(
+    'prova',
+    api.POST('/api/v1/admin/provas', {
+      ...cabecalhos,
+      body: {
+        titulo: tituloDaProva,
+        banca: 'Banca Fictícia',
+        ano: 2026,
+        semestre: 1,
+        duracaoMinutos,
+        quantidadeQuestoes: QUESTOES.length,
+      },
+    }),
+  );
+
+  for (const [indice, questao] of QUESTOES.entries()) {
+    const alternativas: Alternativa[] = LETRAS.map((letra, i) => ({
+      letra,
+      texto: questao.opcoes[i] ?? '',
+    }));
+    await dar(
+      `questão ${indice + 1}`,
+      api.POST('/api/v1/admin/provas/{id}/questoes', {
+        ...cabecalhos,
+        params: { path: { id: prova.id } },
+        body: {
+          numero: indice + 1,
+          subtopicoId: subtopico.id,
+          enunciado: questao.enunciado,
+          alternativas,
+          dificuldade: 'FACIL',
+        },
+      }),
+    );
+  }
+
+  await dar(
+    'gabarito',
+    api.PUT('/api/v1/admin/provas/{id}/gabarito', {
+      ...cabecalhos,
+      params: { path: { id: prova.id } },
+      body: { itens: QUESTOES.map((q, i) => ({ numero: i + 1, gabarito: q.gabarito })) },
+    }),
+  );
+  await dar(
+    'publicação',
+    api.PATCH('/api/v1/provas/{id}/publish', { ...cabecalhos, params: { path: { id: prova.id } } }),
+  );
+
+  const rascunho = await dar(
+    'prova em rascunho',
+    api.POST('/api/v1/admin/provas', {
+      ...cabecalhos,
+      body: {
+        titulo: `Rascunho fictício ${sufixo}`,
+        duracaoMinutos: 20,
+        quantidadeQuestoes: 5,
+      },
+    }),
+  );
+
+  return {
+    materiaId: materia.id,
+    subtopicoId: subtopico.id,
+    provaId: prova.id,
+    tituloDaProva,
+    rascunhoId: rascunho.id,
+    quantidadeDeQuestoes: QUESTOES.length,
+    duracaoMinutos,
+  };
+}
+
+// Execução direta (`node e2e/seed.ts`): imprime só os ids da semente (nunca credenciais nem tokens).
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, '/')}`).href
+) {
+  const base = process.env.VITE_API_BASE_URL;
+  if (!base) throw new Error('Defina VITE_API_BASE_URL (por exemplo, http://localhost:8099).');
+  const semente = await semear(base);
+  process.stdout.write(`${JSON.stringify(semente, null, 2)}\n`);
+}

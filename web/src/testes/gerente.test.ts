@@ -326,7 +326,9 @@ describe('middleware: access nas chamadas e renovação reativa (D242)', () => {
     const cabecalhos: Record<string, string | null> = {};
     servidor.use(
       http.get(ME, ({ request }) => {
-        cabecalhos.me = request.headers.get('Authorization');
+        // O 1º /me é o da chamada abaixo; o 2º é o do signin (D245), que já usa o access novo.
+        if (cabecalhos.me === undefined) cabecalhos.me = request.headers.get('Authorization');
+        else cabecalhos.meDoSignin = request.headers.get('Authorization');
         return HttpResponse.json(USUARIO_FICTICIO);
       }),
       http.post(SIGNIN, ({ request }) => {
@@ -344,6 +346,7 @@ describe('middleware: access nas chamadas e renovação reativa (D242)', () => {
     await aba.gerente.sair();
 
     expect(cabecalhos.me).toBe(`Bearer ${TOKEN_DE_ACESSO(1)}`);
+    expect(cabecalhos.meDoSignin).toBe(`Bearer ${TOKEN_DE_ACESSO(9)}`);
     expect(cabecalhos.signin).toBeNull();
     expect(cabecalhos.logout).toBeNull();
   });
@@ -579,14 +582,19 @@ describe('middleware: access nas chamadas e renovação reativa (D242)', () => {
 describe('entrar e sair', () => {
   it('deve gravar o par do signin (access em memória, refresh no IndexedDB, sem marcador)', async () => {
     const aba = criarAba();
-    servidor.use(http.post(SIGNIN, () => HttpResponse.json(parDeTokens(4))));
+    servidor.use(
+      http.post(SIGNIN, () => HttpResponse.json(parDeTokens(4))),
+      http.get(ME, () => HttpResponse.json(USUARIO_FICTICIO)),
+    );
 
     await aba.gerente.entrar(EMAIL_FICTICIO, SENHA_FICTICIA);
 
     expect(aba.gerente.temAccess()).toBe(true);
+    // O registro nasce já com o id da conta (D245).
     expect(await aba.armazenamento.lerSessao()).toEqual({
       refreshToken: TOKEN_DE_REFRESH(4),
       atualizandoDesde: null,
+      contaId: USUARIO_FICTICIO.id,
     });
   });
 
@@ -712,9 +720,12 @@ describe('o que nunca vai para o console', () => {
       vi.spyOn(console, nivel).mockImplementation(() => undefined),
     );
     const aba = criarAba();
+    let consultasDoPerfil = 0;
     servidor.use(
       http.post(SIGNIN, () => HttpResponse.json(parDeTokens(1))),
       http.get(ME, ({ request }) =>
+        // O 1º /me é o do signin (D245); o seguinte só aceita o access renovado.
+        ++consultasDoPerfil === 1 ||
         request.headers.get('Authorization') === `Bearer ${TOKEN_DE_ACESSO(2)}`
           ? HttpResponse.json(USUARIO_FICTICIO)
           : erroDaApi(401, 'NAO_AUTENTICADO'),

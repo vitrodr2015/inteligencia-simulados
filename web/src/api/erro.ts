@@ -17,11 +17,17 @@ export class ErroDaApi extends Error {
   readonly campos: readonly CampoInvalido[];
   /** Segundos de espera do cabeçalho Retry-After (429 e 503); null se não veio ou não é um inteiro. */
   readonly esperarSegundos: number | null;
+  /** O objeto `detalhes` do ErrorResponse (dados estruturados, como o tentativaId do 409). Só se lê por chave conhecida. */
+  readonly detalhes: Readonly<Record<string, unknown>>;
 
   constructor(
     status: number,
     codigo: CodigoErro | null,
-    extras: { campos?: readonly CampoInvalido[]; esperarSegundos?: number | null } = {},
+    extras: {
+      campos?: readonly CampoInvalido[];
+      esperarSegundos?: number | null;
+      detalhes?: Readonly<Record<string, unknown>>;
+    } = {},
   ) {
     super(`A API respondeu ${status}${codigo ? ` (${codigo})` : ''}`);
     this.name = 'ErroDaApi';
@@ -29,7 +35,26 @@ export class ErroDaApi extends Error {
     this.codigo = codigo;
     this.campos = extras.campos ?? [];
     this.esperarSegundos = extras.esperarSegundos ?? null;
+    this.detalhes = extras.detalhes ?? {};
   }
+}
+
+const FORMATO_DE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const ehUuid = (valor: unknown): valor is string =>
+  typeof valor === 'string' && FORMATO_DE_UUID.test(valor);
+
+/** O id da tentativa em andamento que vem no 409 TENTATIVA_EM_ANDAMENTO (detalhes.tentativaId, D197); null se não veio um UUID. */
+export function tentativaIdDoErro(erro: ErroDaApi): string | null {
+  const id = erro.detalhes.tentativaId;
+  return ehUuid(id) ? id : null;
+}
+
+function detalhesDoCorpo(corpo: unknown): Record<string, unknown> {
+  if (typeof corpo !== 'object' || corpo === null || !('detalhes' in corpo)) return {};
+  const { detalhes } = corpo as { detalhes: unknown };
+  return typeof detalhes === 'object' && detalhes !== null && !Array.isArray(detalhes)
+    ? { ...(detalhes as Record<string, unknown>) }
+    : {};
 }
 
 /** Lê o `codigo` de um corpo de erro; qualquer corpo que não seja um ErrorResponse vira null. */
@@ -62,5 +87,6 @@ export function erroDaResposta(corpo: unknown, resposta: Response): ErroDaApi {
   return new ErroDaApi(resposta.status, codigoDoCorpo(corpo), {
     campos: camposDoCorpo(corpo),
     esperarSegundos: esperaDoCabecalho(resposta),
+    detalhes: detalhesDoCorpo(corpo),
   });
 }
