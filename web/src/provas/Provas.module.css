@@ -16,6 +16,19 @@
   margin: 0 0 0.25rem;
 }
 
+/* Link com a aparência de botão ("Retomar"). */
+.retomar {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  margin: 0.5rem 0.5rem 0 0;
+  border: 1px solid currentcolor;
+  border-radius: 0.25rem;
+  text-decoration: none;
+}
+
 /* Alvo de toque confortável no celular (pelo menos 44 px de altura). */
 .botao {
   min-height: 2.75rem;

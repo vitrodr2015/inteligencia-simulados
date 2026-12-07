@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ErroDaApi, tentativaIdDoErro } from '../api/erro';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { mensagemGeral } from '../paginas/mensagens';
@@ -136,13 +136,10 @@ export function ListaDeProvas() {
                     <div role="alert">
                       <p>{aviso.mensagem}</p>
                       {aviso.retomarId !== null && (
-                        <button
-                          type="button"
-                          className={estilos.botao}
-                          onClick={() => void navegar(`/tentativas/${aviso.retomarId}`)}
-                        >
+                        // Navegar é um LINK para o leitor de tela, com a aparência de botão.
+                        <Link to={`/tentativas/${aviso.retomarId}`} className={estilos.retomar}>
                           {textos.provas.retomar}
-                        </button>
+                        </Link>
                       )}
                     </div>
                   )}

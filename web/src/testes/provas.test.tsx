@@ -394,7 +394,13 @@ describe('iniciar a tentativa', () => {
     const alerta = await screen.findByRole('alert');
     expect(alerta).toHaveTextContent(textos.provas.emAndamento);
     expect(alerta).not.toHaveTextContent('mensagem do servidor');
-    await usuario.click(within(alerta).getByRole('button', { name: textos.provas.retomar }));
+    // Navegar é um link para o leitor de tela (e não um botão), apontando para a tentativa que já existe.
+    const retomar = within(alerta).getByRole('link', { name: textos.provas.retomar });
+    expect(retomar).toHaveAttribute('href', `/tentativas/${uuid(9)}`);
+    expect(
+      within(alerta).queryByRole('button', { name: textos.provas.retomar }),
+    ).not.toBeInTheDocument();
+    await usuario.click(retomar);
 
     expect(await screen.findByText(textos.tentativa.id(uuid(9)))).toBeInTheDocument();
   });
@@ -422,6 +428,7 @@ describe('iniciar a tentativa', () => {
     await usuarioDigitando().click(botaoIniciar(1));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(textos.provas.emAndamento);
+    expect(screen.queryByRole('link', { name: textos.provas.retomar })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: textos.provas.retomar })).not.toBeInTheDocument();
   });
 
