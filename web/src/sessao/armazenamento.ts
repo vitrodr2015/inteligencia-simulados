@@ -16,6 +16,12 @@ const CHAVE_DA_SESSAO = 'atual';
 export interface SessaoGravada {
   readonly refreshToken: string;
   readonly atualizandoDesde: number | null;
+  /**
+   * O id PÚBLICO da conta dona deste refresh (o `id` de GET /me; D245). Ausente = conta ainda DESCONHECIDA (sessão gravada antes
+   * deste campo existir, ou entre o signin e o GET /me): nesse caso a conferência de troca de conta não se aplica. O campo é
+   * opcional de propósito: nada muda na estrutura do banco, e o que já estava gravado continua valendo.
+   */
+  readonly contaId?: string;
 }
 
 interface EsquemaDoBanco extends DBSchema {
@@ -32,16 +38,23 @@ export interface Armazenamento {
   lerSessao(): Promise<SessaoGravada | null>;
   gravarSessao(sessao: SessaoGravada): Promise<void>;
   apagarSessao(): Promise<void>;
+  /**
+   * Apaga a sessão SÓ se ela for da conta dada (ou se ainda não houver conta conhecida de um dos lados), numa única transação.
+   * Se o registro é de OUTRA conta (outro aluno entrou neste navegador), NÃO apaga: ele é dele (D245). Devolve se o registro
+   * ficou livre (apagado ou já inexistente).
+   */
+  apagarSessaoDaConta(contaId: string | null): Promise<boolean>;
   fechar(): Promise<void>;
 }
 
 function ehSessaoValida(valor: unknown): valor is SessaoGravada {
   if (typeof valor !== 'object' || valor === null) return false;
-  const { refreshToken, atualizandoDesde } = valor as Record<string, unknown>;
+  const { refreshToken, atualizandoDesde, contaId } = valor as Record<string, unknown>;
   return (
     typeof refreshToken === 'string' &&
     refreshToken !== '' &&
-    (atualizandoDesde === null || typeof atualizandoDesde === 'number')
+    (atualizandoDesde === null || typeof atualizandoDesde === 'number') &&
+    (contaId === undefined || (typeof contaId === 'string' && contaId !== ''))
   );
 }
 
@@ -85,6 +98,16 @@ export function criarArmazenamento(nome: string = NOME_DO_BANCO): Armazenamento 
     async apagarSessao() {
       const db = await abrir();
       await db.delete('sessao', CHAVE_DA_SESSAO);
+    },
+    async apagarSessaoDaConta(contaId) {
+      const db = await abrir();
+      const tx = db.transaction('sessao', 'readwrite');
+      const valor: unknown = await tx.store.get(CHAVE_DA_SESSAO);
+      const dono = ehSessaoValida(valor) ? valor.contaId : undefined;
+      const deOutraConta = contaId !== null && dono !== undefined && dono !== contaId;
+      if (!deOutraConta) await tx.store.delete(CHAVE_DA_SESSAO);
+      await tx.done;
+      return !deOutraConta;
     },
     fechar,
   };

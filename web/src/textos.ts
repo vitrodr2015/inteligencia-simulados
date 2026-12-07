@@ -72,6 +72,8 @@ export const textos = {
   sessao: {
     restaurando: 'Restaurando a sua sessão…',
     terminou: 'A sua sessão terminou. Entre de novo.',
+    outraConta:
+      'Outra conta entrou neste navegador, então a sua sessão foi encerrada. Entre de novo.',
     indisponivel: 'Não foi possível restaurar a sua sessão agora.',
     tentarDeNovo: 'Tentar de novo',
   },

@@ -61,11 +61,13 @@ export function Entrar() {
   const cadastroConcluido =
     (local.state as { cadastroConcluido?: unknown } | null)?.cadastroConcluido === true;
   const sessaoTerminou = estado.status === 'anonimo' && estado.aviso === 'sessao-terminou';
+  const outraConta = estado.status === 'anonimo' && estado.aviso === 'outra-conta';
 
   return (
     <>
       <h1>{textos.entrar.titulo}</h1>
       {sessaoTerminou && <p role="status">{textos.sessao.terminou}</p>}
+      {outraConta && <p role="status">{textos.sessao.outraConta}</p>}
       {cadastroConcluido && <p role="status">{textos.entrar.cadastroConcluido}</p>}
       <form onSubmit={(evento) => void enviar(evento)} noValidate>
         {erroGeral && <p role="alert">{erroGeral}</p>}

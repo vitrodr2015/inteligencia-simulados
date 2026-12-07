@@ -470,6 +470,43 @@ describe('sair', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(textos.sessao.terminou)).not.toBeInTheDocument();
   });
+
+  it('deve ir ao login com o aviso próprio e limpar o cache quando OUTRO aluno entra em outra aba (D245)', async () => {
+    const canal = 'canal-das-telas-3';
+    const aba = criarAba({ canal });
+    await aba.armazenamento.gravarSessao({
+      refreshToken: TOKEN_DE_REFRESH(0),
+      atualizandoDesde: null,
+    });
+    apiQueFunciona();
+    const { consultas } = renderizar('/', aba);
+    await screen.findByRole('heading', { level: 1, name: /Olá/ });
+    consultas.setQueryData(['dado-do-usuario'], { nome: 'dado em cache da conta A' });
+
+    servidor.use(
+      http.post(SIGNIN, () => HttpResponse.json(parDeTokens(5))),
+      http.get(ME, ({ request }) =>
+        HttpResponse.json(
+          request.headers.get('Authorization')?.endsWith('-5')
+            ? { ...USUARIO_FICTICIO, id: '22222222-2222-4222-8222-222222222222', nome: 'Aluno B' }
+            : USUARIO_FICTICIO,
+        ),
+      ),
+    );
+    const outra = criarAba({ canal });
+    await outra.gerente.entrar(EMAIL_FICTICIO, SENHA_FICTICIA);
+
+    expect(await screen.findByText(textos.sessao.outraConta)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: textos.entrar.titulo }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(textos.sessao.terminou)).not.toBeInTheDocument();
+    expect(consultas.getQueryData(['dado-do-usuario'])).toBeUndefined();
+    // o registro da sessão é o do B e continua lá
+    expect((await aba.armazenamento.lerSessao())?.contaId).toBe(
+      '22222222-2222-4222-8222-222222222222',
+    );
+  });
 });
 
 describe('cadastro', () => {
