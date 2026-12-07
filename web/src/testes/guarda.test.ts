@@ -17,6 +17,13 @@ const PROIBIDOS: Record<string, string> = {
   sessao: 'session' + 'Storage',
   sanitizador: 'DOM' + 'Purify',
   cookie: 'document.' + 'cookie',
+  // Texto de questão só vira elemento pelo conversor (D250): nenhuma outra via para HTML cru.
+  interno: 'inner' + 'HTML',
+  externo: 'outer' + 'HTML',
+  adjacente: 'insertAdjacent' + 'HTML',
+  escrita: 'document.' + 'write',
+  analisador: 'DOM' + 'Parser',
+  fragmento: 'createContextual' + 'Fragment',
 };
 
 describe('guarda das regras do front', () => {
@@ -34,6 +41,32 @@ describe('guarda das regras do front', () => {
       expect(achados).toEqual([]);
     });
   }
+
+  it('deve nao existir srcdoc (qualquer caixa) no codigo-fonte de web/src', () => {
+    const achados = Object.entries(fontes)
+      .filter(([, texto]) => texto.toLowerCase().includes('src' + 'doc'))
+      .map(([arquivo]) => arquivo);
+
+    expect(achados).toEqual([]);
+  });
+
+  it('deve nada sob a tela da prova importar o tipo do resultado nem chamar /resultado (o gabarito so sai la, na fatia 6)', () => {
+    const daProva = Object.entries(fontes).filter(
+      ([arquivo]) =>
+        arquivo.startsWith('/src/questao/') ||
+        arquivo.startsWith('/src/texto/') ||
+        arquivo.startsWith('/src/tentativa/') ||
+        arquivo === '/src/paginas/Tentativa.tsx',
+    );
+    expect(daProva.length).toBeGreaterThan(8); // a guarda não pode passar por não ver nada
+
+    const proibidos = ['/resultado', 'ResultadoResponse', 'ItemDoResultadoResponse'];
+    const achados = daProva
+      .filter(([, texto]) => proibidos.some((termo) => texto.includes(termo)))
+      .map(([arquivo]) => arquivo);
+
+    expect(achados).toEqual([]);
+  });
 
   it('deve nao existir console.* no codigo-fonte do app (nada que receba token ou senha vai ao console)', () => {
     const achados = Object.entries(fontes)

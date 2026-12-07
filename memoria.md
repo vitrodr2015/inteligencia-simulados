@@ -308,7 +308,7 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 
 ### Sprint 4, fatia 0 (backend antes do front), branch `chore/api-pre-front`
 
-- **Respostas aprovadas Q1 a Q22** em `etec/docs/sprint4-respostas-aprovadas.md` (monorepo `web/`, tokens, cliente gerado, PWA, fila offline, `Date` no CORS etc.); decisões do backend **D221 a D225**; a janela do refresh (Q5) usou **D226 a D233** (seção abaixo) a fatia 1 do front (esqueleto do `web/`) usou **D234 a D238**, a fatia 2 (autenticação) usou **D239 a D244**, a fatia 3 usou **D245 a D249** e a próxima é a D250. Q18 (Android e iPhone) pendente do usuário.
+- **Respostas aprovadas Q1 a Q22** em `etec/docs/sprint4-respostas-aprovadas.md` (monorepo `web/`, tokens, cliente gerado, PWA, fila offline, `Date` no CORS etc.); decisões do backend **D221 a D225**; a janela do refresh (Q5) usou **D226 a D233** (seção abaixo) a fatia 1 do front (esqueleto do `web/`) usou **D234 a D238**, a fatia 2 (autenticação) usou **D239 a D244**, a fatia 3 usou **D245 a D249**, a fatia 4a usou **D250 a D252** e a próxima é a D253. Q18 (Android e iPhone) pendente do usuário.
 - **OpenAPI com `required` correto (D223):** toda propriedade de esquema de RESPOSTA é required (a API devolve todo campo, inclusive `null`, D73), o null é declarado por campo com `@Schema(nullable = true)`, e `ErrorResponse.campos`/`detalhes` são os únicos opcionais. Quem manda é o JSON real: `OpenApiRespostasReaisIntegracaoTest` percorre os fluxos com HTTP real e confronta cada resposta com o esquema gerado (chave sempre presente está em required, required sempre presente, sem chave fora do esquema, null só onde o tipo aceita, todo anulável foi visto nulo, todo esquema alcançável foi amostrado). **Regra: DTO de saída novo ou campo novo exige amostra no teste.**
 - **Erros no OpenAPI (D224):** 401 e 403 em toda rota autenticada, 429 só nas cinco rotas com limite, 503 `RECURSO_OCUPADO` com `Retry-After` em toda rota com banco (menos `GET /termos/vigente`), todos com o `ErrorResponse`. **21 asserções do `SwaggerLigadoTest` que diziam que 401/403 NÃO estavam documentados foram invertidas** (decisão do responsável: a Sprint 2 só documentava o que o código da rota devolvia); o teste confere também que todo status que a API devolveu nos fluxos está documentado.
 - **`Date` no CORS (D221):** `Location, Retry-After, Date`. Conferido na aplicação real: preflight e resposta normal trazem a lista, e o `Date` vem na resposta.
@@ -352,6 +352,14 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Semente fictícia (D249):** `web/e2e/seed.ts` cria pela API (admin do banco descartável; `ADMIN_EMAIL` e `ADMIN_SENHA` só do ambiente) uma matéria, um subtópico, uma prova de 5 questões com gabarito, publicada, e um rascunho. Conteúdo 100% inventado; nunca conteúdo real (repositório público).
 - **Verificação real (24 passos, sem navegador):** os 12 da fatia 2 mais S1 a S10 (semente, aluno, lista, detalhe, iniciar 201, 409 com o tentativaId real, ler a tentativa, 400 de prova inexistente, 403 do ADMIN, troca de conta com duas contas reais). Nenhum campo destoou do tipo gerado.
 - **Próxima:** plano da fatia 4 (tela da prova) escrito, aguardando revisão; a fatia 4 só começa depois dela.
+
+### Sprint 4, fatia 4a (conversor das seis marcas e componentes de questão), branch `feat/web-conversor`
+
+- **Respostas aprovadas ao plano da fatia 4 (Q1 a Q20)** gravadas em `etec/docs/fatia4-respostas-aprovadas.md` (também estão no Project). Divisão 4a a 4d com parada em cada uma. A **Q7 foi aprovada com correção** (vai na 4c): o relógio usa o instante de ENVIO do pedido e o limite superior do `Date` (+1000 ms), e fica a MENOR estimativa. Nova regra da 4c: a finalização automática no 0:00 nunca no escuro (confirmar com `GET /tentativas/{id}` antes). `tempoGastoMs` NÃO é enviado (D24 pendente).
+- **Conversor (D250):** `web/src/texto/`. Varredura manual de uma passada, só os 11 tokens exatos, resto literal, entidades `&lt; &gt; &amp;` decodificadas uma vez, pilha com limite de 16 e mapa fechado de seis componentes. Preserva `\n` com `pre-line` (o servidor aceita). Testado por tabela de 63 casos, invariante de DOM, teste de propriedade com semente 20261207 e 2.000 entradas.
+- **Imagens (D251) e gabarito (D252):** `web/src/questao/`. A imagem nunca bloqueia a questão; sem texto alternativo no contrato é BLOQUEIO DO BETA (tarefa de backend futura: campo `textoAlternativo`). View-model por lista branca; teste do "servidor hostil" e teste de tipo.
+- **Etapa 0:** "Retomar" do 409 agora é um link.
+- **Próxima:** 4b (carregar a tentativa e responder), só depois da revisão do conversor.
 
 ## Pendências
 

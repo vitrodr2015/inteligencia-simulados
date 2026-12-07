@@ -93,6 +93,24 @@ export const textos = {
     indisponivel: 'Esta prova não está mais disponível. A lista foi atualizada.',
     semAcesso: 'Esta conta não pode iniciar esta prova.',
   },
+  questao: {
+    textoDeApoio: 'Texto de apoio',
+    alternativas: 'Alternativas',
+    rotuloDaAlternativa: (letra: string) => `${letra})`,
+    imagem: {
+      carregando: 'Carregando a imagem…',
+      // Sem texto alternativo no contrato (bloqueio do beta, D251): rótulo genérico, nunca um alt vazio.
+      semDescricao: (numero: number) => `Imagem da questão ${numero}; sem descrição disponível`,
+      aviso: 'Esta imagem ainda não tem descrição para leitores de tela.',
+      falhou:
+        'Não foi possível carregar a imagem desta questão. Você ainda pode responder a questão.',
+      tentarDeNovo: 'Tentar de novo',
+      desistiu:
+        'A imagem não carregou depois de várias tentativas. Você ainda pode responder a questão.',
+      invalida:
+        'A imagem desta questão não pode ser mostrada. Você ainda pode responder a questão.',
+    },
+  },
   tentativa: {
     titulo: 'Tentativa iniciada',
     id: (id: string) => `Código da tentativa: ${id}`,
