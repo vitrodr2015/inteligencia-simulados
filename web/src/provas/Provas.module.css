@@ -1,0 +1,24 @@
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.item {
+  border: 1px solid #c3ccd8;
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.item h3 {
+  margin: 0 0 0.25rem;
+}
+
+/* Alvo de toque confortável no celular (pelo menos 44 px de altura). */
+.botao {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  margin: 0.5rem 0.5rem 0 0;
+}

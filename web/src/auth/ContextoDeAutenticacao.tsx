@@ -19,6 +19,8 @@ export type EstadoDeAutenticacao =
   | { status: 'logado'; usuario: Usuario };
 
 interface Valor {
+  /** O cliente tipado da sessão: anexa o access e renova no 401 (D242). As telas autenticadas chamam a API por ele. */
+  api: Gerente['api'];
   estado: EstadoDeAutenticacao;
   entrar(email: string, senha: string): Promise<void>;
   cadastrar(dados: DadosDeCadastro): Promise<void>;
@@ -87,6 +89,7 @@ export function ProvedorDeAutenticacao({
 
   const valor = useMemo<Valor>(
     () => ({
+      api: gerente.api,
       estado,
       async entrar(email, senha) {
         // O gerente só abre a sessão se o perfil (GET /me) vier; se não vier, nada fica gravado e o refresh é revogado (D245).

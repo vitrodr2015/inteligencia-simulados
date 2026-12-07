@@ -341,6 +341,8 @@ export function criarGerente({
   };
 
   return {
+    /** O cliente tipado deste gerente (com o middleware ligado): as telas chamam a API por ele. */
+    api,
     middleware,
     renovar,
 

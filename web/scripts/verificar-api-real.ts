@@ -8,9 +8,11 @@
 //
 // O que NÃO dá para provar aqui, sem navegador, fica para a fatia 8 (Playwright): o CORS do navegador, os Web Locks entre abas
 // de verdade, o IndexedDB real e o BroadcastChannel entre abas de verdade.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { baseUrlConfigurada, buscarTermosVigentes, criarCliente } from '../src/api/cliente';
-import { ErroDaApi } from '../src/api/erro';
+import { semear, type Semente } from '../e2e/seed';
+import { ErroDaApi, tentativaIdDoErro } from '../src/api/erro';
+import { buscarPaginaDeProvas, buscarTentativa, iniciarTentativa } from '../src/provas/api';
 import { criarArmazenamento } from '../src/sessao/armazenamento';
 import { criarBloqueio } from '../src/sessao/bloqueio';
 import { criarCanal } from '../src/sessao/canal';
@@ -342,5 +344,251 @@ describe('API real: cadastro, login, /me, renovação, logout', () => {
         ' (D135: vale até vencer, no máximo 15 min)',
     );
     expect(comAccessVivo.status).toBe(200);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fatia 3: lista de provas, iniciar tentativa, 409 com o tentativaId real, GET /tentativas/{id} e a troca de conta (bloco 1).
+// A semente é criada pela própria API com o administrador do banco descartável (ADMIN_EMAIL e ADMIN_SENHA, só do ambiente).
+// ---------------------------------------------------------------------------------------------------------------------
+
+const CHAVES_PROVA_DO_ALUNO = [
+  'ano',
+  'banca',
+  'duracaoMinutos',
+  'fonteUrl',
+  'id',
+  'publicadaEm',
+  'quantidadeQuestoes',
+  'semestre',
+  'titulo',
+];
+const CHAVES_PAGINA = ['conteudo', 'pagina', 'tamanho', 'totalElementos', 'totalPaginas'];
+const CHAVES_TENTATIVA = [
+  'finalizadaEm',
+  'id',
+  'iniciadaEm',
+  'nota',
+  'prazoEm',
+  'provaId',
+  'questoes',
+  'respostas',
+  'status',
+  'tempoRestanteSegundos',
+];
+const CHAVES_QUESTAO_DA_TENTATIVA = [
+  'alternativas',
+  'enunciado',
+  'grupoApoio',
+  'imagemUrl',
+  'ordem',
+  'questaoId',
+  'textoApoio',
+  'versao',
+];
+const ehData = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v);
+const ehUuid = (v: unknown) => typeof v === 'string' && UUID.test(v);
+const ehTextoOuNulo = (v: unknown) => v === null || typeof v === 'string';
+const ehInteiroOuNulo = (v: unknown) => v === null || Number.isInteger(v);
+
+/** Cadastra e loga um aluno novo (e-mail e senha aleatórios e FICTÍCIOS) na aba dada. */
+async function novoAluno(aba: ReturnType<typeof novaAba>) {
+  const email = `aluno.${aleatorio(6)}@exemplo.invalid`;
+  const senha = `Aa1-${aleatorio(12)}`;
+  const termos = await buscarTermosVigentes(aba.api);
+  await aba.gerente.cadastrar({
+    nome: NOME,
+    email,
+    dataNascimento: NASCIMENTO,
+    senha,
+    aceiteTermosVersao: termos.versao,
+  });
+  const usuario = await aba.gerente.entrar(email, senha);
+  return { email, senha, usuario };
+}
+
+describe('API real: provas, tentativas e troca de conta (fatia 3)', () => {
+  const aluno = novaAba('banco-provas');
+  let semente: Semente;
+  let tentativaId = '';
+
+  it('S1. semente fictícia criada pela API (matéria, subtópico, prova com 5 questões, gabarito, publicação, rascunho)', async () => {
+    semente = await semear(BASE);
+    expect(ehUuid(semente.provaId)).toBe(true);
+    expect(ehUuid(semente.rascunhoId)).toBe(true);
+    nota(
+      `semente criada: 1 matéria, 1 subtópico, 1 prova publicada com ${semente.quantidadeDeQuestoes} questões, 1 rascunho`,
+    );
+  });
+
+  it('S2. cadastro e login do aluno (GET /me já lido no signin, D245)', async () => {
+    const { usuario } = await novoAluno(aluno);
+    expect(usuario.papel).toBe('STUDENT');
+    const sessao = await aluno.armazenamento.lerSessao();
+    expect(sessao?.contaId).toBe(usuario.id);
+    nota('aluno logado; o registro da sessão guarda o id público da conta (o mesmo do /me)');
+  });
+
+  it('S3. GET /provas: a prova publicada aparece, o rascunho não, e os campos batem com o tipo gerado', async () => {
+    const pagina = await buscarPaginaDeProvas(aluno.api, 0);
+    const bruta = await aluno.api.GET('/api/v1/provas', { params: { query: { page: '0' } } });
+    expect(bruta.response.status).toBe(200);
+    expect(destoa(bruta.data as unknown as Record<string, unknown>, CHAVES_PAGINA, {})).toEqual([]);
+    const ids = pagina.provas.map((p) => p.id);
+    expect(ids).toContain(semente.provaId);
+    expect(ids).not.toContain(semente.rascunhoId);
+    const nossa = pagina.provas.find((p) => p.id === semente.provaId);
+    expect(nossa).toBeDefined();
+    expect(
+      destoa(nossa as unknown as Record<string, unknown>, CHAVES_PROVA_DO_ALUNO, {
+        ano: ehInteiroOuNulo,
+        banca: ehTextoOuNulo,
+        duracaoMinutos: (v) => v === semente.duracaoMinutos,
+        fonteUrl: ehTextoOuNulo,
+        id: ehUuid,
+        publicadaEm: ehData,
+        quantidadeQuestoes: (v) => v === semente.quantidadeDeQuestoes,
+        semestre: ehInteiroOuNulo,
+        titulo: (v) => v === semente.tituloDaProva,
+      }),
+    ).toEqual([]);
+    expect(pagina.pagina).toBe(0);
+    expect(pagina.totalElementos).toBeGreaterThanOrEqual(1);
+    nota(
+      `200; ${pagina.totalElementos} prova(s) publicada(s) (o rascunho não aparece); campos do DTO do aluno: sem diferença`,
+    );
+  });
+
+  it('S4. GET /provas/{id}: o mesmo DTO da lista; o rascunho dá 404 PROVA_NAO_ENCONTRADA', async () => {
+    const certa = await aluno.api.GET('/api/v1/provas/{id}', {
+      params: { path: { id: semente.provaId } },
+    });
+    expect(certa.response.status).toBe(200);
+    expect(
+      destoa(certa.data as unknown as Record<string, unknown>, CHAVES_PROVA_DO_ALUNO, {}),
+    ).toEqual([]);
+    const rascunho = await aluno.api.GET('/api/v1/provas/{id}', {
+      params: { path: { id: semente.rascunhoId } },
+    });
+    expect(rascunho.response.status).toBe(404);
+    expect((rascunho.error as { codigo?: string }).codigo).toBe('PROVA_NAO_ENCONTRADA');
+    nota(
+      '200 com o mesmo DTO da lista (por isso o Iniciar fica na própria lista); rascunho: 404 PROVA_NAO_ENCONTRADA',
+    );
+  });
+
+  it('S5. POST /tentativas: 201 com a tentativa inteira, 5 questões e NENHUM gabarito', async () => {
+    const tentativa = await iniciarTentativa(aluno.api, semente.provaId);
+    tentativaId = tentativa.id;
+    expect(
+      destoa(tentativa as unknown as Record<string, unknown>, CHAVES_TENTATIVA, {
+        finalizadaEm: (v) => v === null,
+        id: ehUuid,
+        iniciadaEm: ehData,
+        nota: (v) => v === null,
+        prazoEm: ehData,
+        provaId: (v) => v === semente.provaId,
+        questoes: Array.isArray,
+        respostas: (v) => Array.isArray(v) && v.length === 0,
+        status: (v) => v === 'EM_ANDAMENTO',
+        tempoRestanteSegundos: (v) =>
+          typeof v === 'number' && v > 0 && v <= semente.duracaoMinutos * 60,
+      }),
+    ).toEqual([]);
+    expect(tentativa.questoes).toHaveLength(semente.quantidadeDeQuestoes);
+    for (const questao of tentativa.questoes) {
+      expect(
+        destoa(questao as unknown as Record<string, unknown>, CHAVES_QUESTAO_DA_TENTATIVA, {
+          alternativas: (v) => Array.isArray(v) && v.length === 5,
+          enunciado: ehTexto,
+          grupoApoio: ehInteiroOuNulo,
+          imagemUrl: ehTextoOuNulo,
+          ordem: Number.isInteger,
+          questaoId: ehUuid,
+          textoApoio: ehTextoOuNulo,
+          versao: Number.isInteger,
+        }),
+      ).toEqual([]);
+    }
+    // A tentativa em andamento nunca traz gabarito, explicação nem "correta" (D192 e D75).
+    expect(JSON.stringify(tentativa)).not.toMatch(/gabarito|explicacao|correta/i);
+    nota(
+      '201; 5 questões; campos conferidos: sem diferença; nenhum gabarito nem explicação no JSON',
+    );
+  });
+
+  it('S6. POST /tentativas de novo: 409 TENTATIVA_EM_ANDAMENTO com o tentativaId REAL', async () => {
+    const erro = await iniciarTentativa(aluno.api, semente.provaId).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(ErroDaApi);
+    const erroDaApi = erro as ErroDaApi;
+    expect(erroDaApi.status).toBe(409);
+    expect(erroDaApi.codigo).toBe('TENTATIVA_EM_ANDAMENTO');
+    expect(tentativaIdDoErro(erroDaApi)).toBe(tentativaId);
+    nota(
+      '409 TENTATIVA_EM_ANDAMENTO; detalhes.tentativaId é um UUID e é o da tentativa criada no passo S5',
+    );
+  });
+
+  it('S7. GET /tentativas/{id}: a mesma tentativa; id de outra pessoa ou inexistente dá 404', async () => {
+    const lida = await buscarTentativa(aluno.api, tentativaId);
+    expect(lida.id).toBe(tentativaId);
+    expect(lida.status).toBe('EM_ANDAMENTO');
+    expect(lida.questoes).toHaveLength(semente.quantidadeDeQuestoes);
+    const inexistente = await aluno.api.GET('/api/v1/tentativas/{id}', {
+      params: { path: { id: '00000000-0000-4000-8000-000000000000' } },
+    });
+    expect(inexistente.response.status).toBe(404);
+    expect((inexistente.error as { codigo?: string }).codigo).toBe('TENTATIVA_NAO_ENCONTRADA');
+    nota('200 com a mesma tentativa; inexistente: 404 TENTATIVA_NAO_ENCONTRADA');
+  });
+
+  it('S8. prova inexistente ou em rascunho no início: 400 VALIDACAO_FALHOU com campos[provaId] (D193, não 404)', async () => {
+    for (const provaId of ['00000000-0000-4000-8000-000000000000', semente.rascunhoId]) {
+      const erro = await iniciarTentativa(aluno.api, provaId).catch((e: unknown) => e);
+      expect(erro).toBeInstanceOf(ErroDaApi);
+      const e = erro as ErroDaApi;
+      expect(e.status).toBe(400);
+      expect(e.codigo).toBe('VALIDACAO_FALHOU');
+      expect(e.campos.map((c) => c.campo)).toEqual(['provaId']);
+    }
+    nota(
+      '400 VALIDACAO_FALHOU em campos[provaId] para a prova inexistente e para o rascunho (a mesma resposta)',
+    );
+  });
+
+  it('S9. o ADMIN leva 403 em /tentativas (D192): por isso a tela do não-aluno nem chama a API', async () => {
+    const entrada = await bruto('/api/v1/auth/signin', {
+      email: process.env.ADMIN_EMAIL,
+      senha: process.env.ADMIN_SENHA,
+    });
+    expect(entrada.status).toBe(200);
+    const { accessToken } = (await entrada.json()) as { accessToken: string };
+    const resposta = await bruto('/api/v1/tentativas', { provaId: semente.provaId }, accessToken);
+    expect(resposta.status).toBe(403);
+    nota('ADMIN: 403 em POST /tentativas');
+  });
+
+  it('S10. troca de conta (D245): o aluno B entra no mesmo navegador e a aba do A perde a sessão sem usar o refresh do B', async () => {
+    const abaA = novaAba('banco-troca');
+    const abaB = novaAba('banco-troca'); // mesmo banco e mesmo canal: duas abas do mesmo navegador
+    const contaA = await novoAluno(abaA);
+    const motivosA: string[] = [];
+    abaA.gerente.aoEncerrar((m) => motivosA.push(m));
+
+    const contaB = await novoAluno(abaB);
+    expect(contaB.usuario.id).not.toBe(contaA.usuario.id);
+
+    await vi.waitFor(() => expect(motivosA).toEqual(['outra-conta']));
+    expect(abaA.gerente.temAccess()).toBe(false);
+    const registro = await abaB.armazenamento.lerSessao();
+    expect(registro?.contaId).toBe(contaB.usuario.id); // o registro do B continua intacto
+    // Se o evento não tivesse chegado, a renovação da aba A também não enviaria o refresh do B: o registro não muda.
+    expect(await abaA.gerente.renovar()).toBe('perdida');
+    expect((await abaB.armazenamento.lerSessao())?.refreshToken).toBe(registro?.refreshToken);
+    // e a aba do B segue funcionando com a conta dela
+    expect((await abaB.gerente.carregarUsuario()).id).toBe(contaB.usuario.id);
+    nota(
+      'A perdeu a sessão (aviso "outra-conta"); o registro do B não mudou; B segue logado com o próprio id',
+    );
   });
 });

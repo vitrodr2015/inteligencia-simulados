@@ -24,6 +24,7 @@ const SIGNIN = url('/api/v1/auth/signin');
 const REGISTRO = url('/api/v1/auth/register');
 const LOGOUT = url('/api/v1/auth/logout');
 const ME = url('/api/v1/me');
+const PROVAS = url('/api/v1/provas');
 const TERMOS = url('/api/v1/termos/vigente');
 const TERMOS_FICTICIOS = { versao: 'v1-exemplo', url: 'https://exemplo.invalid/termos' };
 const esperar = (ms: number) => new Promise((resolver) => setTimeout(resolver, ms));
@@ -48,6 +49,16 @@ function apiQueFunciona() {
     http.post(REFRESH, () => HttpResponse.json(parDeTokens(2))),
     http.get(ME, () => HttpResponse.json(USUARIO_FICTICIO)),
     http.post(LOGOUT, () => new HttpResponse(null, { status: 204 })),
+    // A página inicial do aluno lista as provas (fatia 3): aqui, uma lista vazia.
+    http.get(PROVAS, () =>
+      HttpResponse.json({
+        conteudo: [],
+        pagina: 0,
+        tamanho: 20,
+        totalElementos: 0,
+        totalPaginas: 0,
+      }),
+    ),
   );
 }
 

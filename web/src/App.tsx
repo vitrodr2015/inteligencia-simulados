@@ -7,6 +7,7 @@ import { Entrar } from './paginas/Entrar';
 import { Inicio } from './paginas/Inicio';
 import { NaoEncontrada } from './paginas/NaoEncontrada';
 import { Painel } from './paginas/Painel';
+import { Tentativa } from './paginas/Tentativa';
 import type { Gerente } from './sessao/gerente';
 import { obterGerente } from './sessao/instancia';
 
@@ -18,6 +19,7 @@ export function App({ gerente }: { gerente?: Gerente }) {
         <Route element={<Layout />}>
           <Route element={<RotaProtegida />}>
             <Route index element={<Painel />} />
+            <Route path="tentativas/:id" element={<Tentativa />} />
           </Route>
           <Route element={<RotaPublica />}>
             <Route path="entrar" element={<Entrar />} />

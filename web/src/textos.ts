@@ -67,7 +67,42 @@ export const textos = {
     titulo: (nome: string) => `Olá, ${nome}`,
     sair: 'Sair',
     saindo: 'Saindo…',
-    explicacao: 'As provas chegam nas próximas versões.',
+    soAlunos: 'Este aplicativo é para alunos. Esta conta não tem provas para fazer aqui.',
+  },
+  provas: {
+    titulo: 'Provas',
+    carregando: 'Carregando as provas…',
+    carregandoMais: 'Carregando mais provas…',
+    vazio: 'Ainda não há provas publicadas.',
+    total: (mostradas: number, total: number) =>
+      `Mostrando ${mostradas} de ${total} ${total === 1 ? 'prova' : 'provas'}.`,
+    carregarMais: 'Carregar mais',
+    tentarDeNovo: 'Tentar de novo',
+    iniciar: 'Iniciar',
+    iniciando: 'Iniciando…',
+    iniciarProva: (titulo: string) => `Iniciar a prova ${titulo}`,
+    anoSemestre: (ano: number | null, semestre: number | null) =>
+      [ano === null ? null : String(ano), semestre === null ? null : `${semestre}º semestre`]
+        .filter((parte) => parte !== null)
+        .join(', '),
+    banca: (banca: string) => `Banca: ${banca}`,
+    questoes: (n: number) => `${n} ${n === 1 ? 'questão' : 'questões'}`,
+    duracao: (minutos: number) => `${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`,
+    emAndamento: 'Você já tem uma tentativa em andamento nesta prova.',
+    retomar: 'Retomar',
+    indisponivel: 'Esta prova não está mais disponível. A lista foi atualizada.',
+    semAcesso: 'Esta conta não pode iniciar esta prova.',
+  },
+  tentativa: {
+    titulo: 'Tentativa iniciada',
+    id: (id: string) => `Código da tentativa: ${id}`,
+    prazo: (quando: string) => `Prazo para terminar: ${quando}`,
+    encerrada: 'Esta tentativa já terminou.',
+    proximaFatia: 'A tela da prova chega na próxima versão.',
+    carregando: 'Carregando a tentativa…',
+    naoEncontrada: 'Não encontramos esta tentativa.',
+    tentarDeNovo: 'Tentar de novo',
+    voltar: 'Voltar para as provas',
   },
   sessao: {
     restaurando: 'Restaurando a sua sessão…',
