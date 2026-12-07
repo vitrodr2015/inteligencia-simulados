@@ -97,6 +97,12 @@ export function criarGerente({
    * identificada. Serve para a aba nunca virar outra conta em silêncio quando outro aluno entra neste navegador.
    */
   let contaDaAba: string | null = null;
+  /**
+   * Esta aba já encerrou a sessão (logout, perda ou troca de conta) e ainda não entrou nem restaurou de novo. Enquanto for
+   * verdade, NENHUMA renovação acontece: sem conta conhecida, uma renovação tardia (um 401 que chegou depois) leria o registro
+   * de OUTRO aluno que entrou neste navegador e viraria essa conta em silêncio (D245). Só entrar() e restaurar() a desligam.
+   */
+  let encerrada = false;
   let renovacaoEmVoo: Promise<ResultadoDaRenovacao> | null = null;
   const ouvintes = new Set<(motivo: MotivoDoEncerramento) => void>();
 
@@ -111,6 +117,7 @@ export function criarGerente({
    */
   async function encerrarLocal(motivo: MotivoDoEncerramento) {
     access = null;
+    encerrada = true;
     const conta = contaDaAba;
     contaDaAba = null;
     let livre = true;
@@ -128,6 +135,7 @@ export function criarGerente({
    */
   function perderPorOutraConta() {
     access = null;
+    encerrada = true;
     contaDaAba = null;
     avisarOuvintes('outra-conta');
   }
@@ -140,11 +148,14 @@ export function criarGerente({
     }
     // Outra aba encerrou a sessão: o objeto já foi apagado por ela; aqui só se zera a memória e se avisa a interface.
     access = null;
+    encerrada = true;
     contaDaAba = null;
     avisarOuvintes(evento.tipo === 'perdida' ? 'perdida' : 'sair');
   });
 
   async function renovarSobBloqueio(): Promise<ResultadoDaRenovacao> {
+    // Sessão já encerrada nesta aba: não se toca na API nem no registro (que pode ser de outro aluno agora).
+    if (encerrada) return 'perdida';
     // SEMPRE relê o refresh atual do IndexedDB aqui dentro: outra aba pode ter rotacionado enquanto esta esperava o bloqueio,
     // e o que esta aba tinha na memória já pode estar invalidado (D240).
     const sessao = await armazenamento.lerSessao();
@@ -229,6 +240,7 @@ export function criarGerente({
   async function instalarPar(tokens: Tokens): Promise<Usuario> {
     const usuario = await bloqueio(BLOQUEIO_DO_REFRESH, async () => {
       access = tokens.accessToken;
+      encerrada = false; // um login explícito reabre a aba
       contaDaAba = null;
       const abandonar = async () => {
         access = null;
@@ -272,7 +284,7 @@ export function criarGerente({
    * se o registro é antigo (sem id), grava o id; e avisa as outras abas com o evento "entrou" (só o id da conta).
    */
   async function identificar(contaId: string): Promise<void> {
-    if (contaDaAba === contaId) return;
+    if (encerrada || contaDaAba === contaId) return; // resposta tardia de uma sessão que já acabou: nada a identificar
     const aceita = await bloqueio(BLOQUEIO_DO_REFRESH, async () => {
       if (contaDaAba === contaId) return null; // outra chamada igual já identificou
       const registro = await armazenamento.lerSessao();
@@ -364,6 +376,7 @@ export function criarGerente({
      * Pode lançar ErroDeRenovacao (resultado desconhecido): a interface mostra "tentar de novo" sem ir ao login.
      */
     async restaurar(): Promise<'sem-sessao' | 'restaurada' | 'perdida'> {
+      encerrada = false; // abrir o app (ou "tentar de novo") é uma restauração explícita
       if ((await armazenamento.lerSessao()) === null) return 'sem-sessao';
       return (await renovar()) === 'renovado' ? 'restaurada' : 'perdida';
     },

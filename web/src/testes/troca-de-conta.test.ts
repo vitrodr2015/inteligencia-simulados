@@ -213,6 +213,67 @@ describe('troca de conta entre abas', () => {
     expect((await abaB.armazenamento.lerSessao())?.contaId).toBe(CONTA_B.id);
   });
 
+  it('deve NÃO renovar, nem por um 401 tardio, depois de perder a sessão por outra conta (a aba não vira o B)', async () => {
+    const gerenciador = criarGerenciadorDeMentira();
+    const canal = 'canal-da-renovacao-tardia';
+    const abaA = criarAba({ gerenciador, canal });
+    const abaB = criarAba({ gerenciador, canal });
+    const chamadas = servidorComDuasContas();
+    const naA = motivos(abaA);
+    await entrarComo(abaA, EMAIL_FICTICIO);
+    await entrarComo(abaB, EMAIL_B);
+    await vi.waitFor(() => expect(naA).toEqual(['outra-conta']));
+    const registroDoB = await abaB.armazenamento.lerSessao();
+
+    // Uma renovação que só chega agora (por exemplo, uma consulta que voltou 401) não pode usar o refresh do B.
+    expect(await abaA.gerente.renovar()).toBe('perdida');
+    servidor.use(
+      http.get(ME, () =>
+        HttpResponse.json({ codigo: 'NAO_AUTENTICADO', status: 401 }, { status: 401 }),
+      ),
+    );
+    await expect(abaA.gerente.carregarUsuario()).rejects.toMatchObject({ status: 401 });
+
+    expect(chamadas.refresh).toEqual([]);
+    expect(abaA.gerente.temAccess()).toBe(false);
+    expect(await abaB.armazenamento.lerSessao()).toEqual(registroDoB);
+  });
+
+  it('deve NÃO virar o B depois de o A sair e o B entrar em outra aba (renovação tardia da aba do A)', async () => {
+    const gerenciador = criarGerenciadorDeMentira();
+    const abaA = criarAba({ gerenciador }); // sem canal em comum: nenhum aviso chega
+    const abaB = criarAba({ gerenciador });
+    const chamadas = servidorComDuasContas();
+    await entrarComo(abaA, EMAIL_FICTICIO);
+    await abaA.gerente.sair();
+    await entrarComo(abaB, EMAIL_B);
+
+    expect(await abaA.gerente.renovar()).toBe('perdida');
+
+    expect(chamadas.refresh).toEqual([]);
+    expect(abaA.gerente.temAccess()).toBe(false);
+    expect((await abaB.armazenamento.lerSessao())?.contaId).toBe(CONTA_B.id);
+  });
+
+  it('deve voltar a renovar quando o aluno entra de novo ou a sessão é restaurada de propósito', async () => {
+    const aba = criarAba();
+    const chamadas = servidorComDuasContas();
+    await entrarComo(aba, EMAIL_FICTICIO);
+    await aba.gerente.perderSessao();
+    expect(await aba.gerente.renovar()).toBe('perdida');
+
+    await entrarComo(aba, EMAIL_FICTICIO); // login explícito reabre a aba
+    expect(await aba.gerente.renovar()).toBe('renovado');
+    await aba.gerente.perderSessao();
+    await aba.armazenamento.gravarSessao({
+      refreshToken: TOKEN_DE_REFRESH(1),
+      atualizandoDesde: null,
+      contaId: CONTA_A.id,
+    });
+    expect(await aba.gerente.restaurar()).toBe('restaurada'); // restauração explícita também
+    expect(chamadas.refresh).toEqual([TOKEN_DE_REFRESH(1), TOKEN_DE_REFRESH(1)]); // o do login novo e o da restauração
+  });
+
   it('deve ignorar o evento "entrou" de uma aba da MESMA conta', async () => {
     const gerenciador = criarGerenciadorDeMentira();
     const canal = 'canal-da-mesma-conta';
