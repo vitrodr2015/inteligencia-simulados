@@ -50,6 +50,12 @@ VITE_API_BASE_URL=http://localhost:8099 npm run api:real
 
 Cria um usuário FICTÍCIO aleatório a cada execução e não imprime token. Os passos da fatia 3 (lista, início, 409, troca de conta) precisam da semente de `e2e/seed.ts`, criada pela própria API com o administrador do banco descartável: suba a API com `ADMIN_EMAIL` e `ADMIN_SENHA` (valores aleatórios só no ambiente, nunca no repositório) e passe as mesmas duas variáveis a `npm run api:real`. A semente é 100% FICTÍCIA (nunca conteúdo real de prova: o repositório é público) e também roda sozinha: `node e2e/seed.ts`. O que só um navegador prova (CORS, Web Locks e BroadcastChannel entre abas, IndexedDB real) fica para a fatia 8 (Playwright).
 
+## Texto e componentes de questão (fatia 4a)
+
+- `src/texto/conversor.ts`: varredura de uma passada, só os 11 tokens exatos, o resto é texto literal; `src/texto/Texto.tsx`: mapa fechado de seis componentes. Texto de questão só passa por aqui (D250).
+- `src/questao/`: `paraTela.ts` (view-model por lista branca), `Enunciado`, `TextoDeApoio`, `Alternativas` (rádios nativos, só leitura nesta fatia), `ImagemDaQuestao` e `useImagensDaProva` (no máximo 3 pré-carregamentos, não bloqueia a questão; D251). O gabarito nunca chega a estes componentes (D252).
+- Os testes de imagem trocam a `Image` por uma classe controlável (o jsdom não carrega imagens).
+
 ## Tipos da API
 
 `src/api/schema.d.ts` é GERADO do instantâneo do backend: não edite à mão. Mudou a API? O backend atualiza o instantâneo no mesmo PR e aqui se roda `npm run api:gen`.

@@ -2,7 +2,7 @@
 
 Decisões do responsável para as dúvidas Q1 a Q22 do plano da Sprint 4 (React + Vite + TypeScript, PWA). **Valem como decisão aprovada.** O contrato (`contrato-api-fase1.md`) cita este arquivo; o que cada fatia implementa ganha número (D...) na própria fatia.
 
-A fatia 0 (backend antes do front) usou D221 a D225; a janela do refresh (Q5) usou **D226 a D233** (ver `refresh-janela-respostas-aprovadas.md`); a fatia 1 (esqueleto do `web/`) usou **D234 a D238** (registradas no contrato); a fatia 2 (autenticação no front) usou **D239 a D244**; a fatia 3 (troca de conta entre abas, lista de provas e iniciar tentativa) usou **D245 a D249**; a numeração seguinte começa na **D250**. Nenhuma migration na fatia 0.
+A fatia 0 (backend antes do front) usou D221 a D225; a janela do refresh (Q5) usou **D226 a D233** (ver `refresh-janela-respostas-aprovadas.md`); a fatia 1 (esqueleto do `web/`) usou **D234 a D238** (registradas no contrato); a fatia 2 (autenticação no front) usou **D239 a D244**; a fatia 3 (troca de conta entre abas, lista de provas e iniciar tentativa) usou **D245 a D249**; a fatia 4a (conversor e componentes de questão) usou **D250 a D252** (as respostas ao plano da fatia 4 estão em `fatia4-respostas-aprovadas.md`); a numeração seguinte começa na **D253**. Nenhuma migration na fatia 0.
 
 ## Respostas
 

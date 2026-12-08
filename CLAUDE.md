@@ -188,3 +188,6 @@ O front é um PWA React em `web/`, ao lado de `etec/` (monorepo). Estas regras v
 8. **Conteúdo:** conteúdo REAL de questões nunca entra no repositório (público); só semente FICTÍCIA versionada.
 9. **Dependências:** dependência nova só com justificativa no PR e versão exata (`save-exact`); cada uma entra na fatia que a usa.
 10. **Processo:** vale o mesmo do backend: estimativa por etapa escrita ANTES do código, sabotagens que derrubem o teste certo, nenhum teste removido ou enfraquecido, um processo pesado por vez, e relatório com tabela estimado × real e dúvidas numeradas. O comando único `npm run verificar` (dentro de `web/`) é exatamente o que o CI roda e tem de passar antes do commit.
+11. **Texto de questão:** só pelo conversor em `web/src/texto/` (componente `Texto`), e NUNCA por outra via: sem HTML cru, sem `innerHTML` e afins, sem analisador de HTML (guarda automática). A entrada é tratada como hostil (D250).
+12. **Imagens de questão:** só pelo componente `ImagemDaQuestao` e pelo pré-carregamento de `useImagensDaProva` (https, sem credenciais, nunca `alt` vazio, nunca bloqueia a questão; D251). Texto alternativo é bloqueio do beta.
+13. **Gabarito:** a tela da prova só conhece a questão pelo view-model de lista branca (`web/src/questao/paraTela.ts`) e nada sob ela importa o tipo do resultado nem chama `/resultado` (D252).
