@@ -682,7 +682,10 @@ describe('confirmar e a tela final (D263, D264)', () => {
 describe('concorrência do encerramento (0:00 e botão: UMA máquina só)', () => {
   it('deve a confirmação aberta FECHAR quando o 0:00 chega, e o 0:00 seguir sozinho, uma execução só', async () => {
     const mundo = criarMundo();
-    const { s } = await abrir(mundo);
+    // O finalizar vem SEM a contagem: a tela final não aparece, então só o fechamento da confirmação pelo 0:00 a esconde.
+    const { s } = await abrir(mundo, (srv) => {
+      srv.estado.aoFinalizar = () => srv.comData({ id: ID, status: 'FINALIZADA' });
+    });
     await abrirConfirmacao(s);
 
     await chegarAoZero(mundo);
