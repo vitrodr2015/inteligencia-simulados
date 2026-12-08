@@ -128,3 +128,79 @@ export function fecharAbas() {
   for (const aberto of abertos.splice(0)) aberto.fechar();
   relogio.agora = 1_700_000_000_000;
 }
+
+/**
+ * Um LockManager de mentira FIEL ao que a posse da prova usa (5b): exclusão por nome, fila em ordem de chegada, `ifAvailable`
+ * (devolve null ao callback se o lock está ocupado ou há quem espere) e `signal` (cancela um pedido ainda na fila com AbortError).
+ * `donos()` e `naFila()` deixam os testes conferirem que não sobra lock nem pedido preso.
+ */
+export function criarLocksFalsos() {
+  interface Espera {
+    conceder: () => void;
+  }
+  const donos = new Set<string>();
+  const filas = new Map<string, Espera[]>();
+  const historico: string[] = [];
+
+  const ocupado = (nome: string) => donos.has(nome) || (filas.get(nome)?.length ?? 0) > 0;
+
+  function executar(nome: string, callback: (lock: unknown) => unknown): Promise<unknown> {
+    donos.add(nome);
+    historico.push(nome);
+    return Promise.resolve()
+      .then(() => callback({ name: nome, mode: 'exclusive' }))
+      .finally(() => {
+        donos.delete(nome);
+        filas.get(nome)?.shift()?.conceder();
+      });
+  }
+
+  const gerenciador = {
+    request(nome: string, a: unknown, b?: unknown): Promise<unknown> {
+      const opcoes = (typeof a === 'function' ? {} : a) as {
+        ifAvailable?: boolean;
+        signal?: AbortSignal;
+      };
+      const callback = (typeof a === 'function' ? a : b) as (lock: unknown) => unknown;
+      if (opcoes.ifAvailable === true) {
+        return ocupado(nome)
+          ? Promise.resolve().then(() => callback(null))
+          : executar(nome, callback);
+      }
+      if (opcoes.signal?.aborted === true) {
+        return Promise.reject(new DOMException('pedido cancelado', 'AbortError'));
+      }
+      if (!ocupado(nome)) return executar(nome, callback);
+      return new Promise((resolver, rejeitar) => {
+        const espera: Espera = {
+          conceder: () => void executar(nome, callback).then(resolver, rejeitar),
+        };
+        const fila = filas.get(nome) ?? [];
+        fila.push(espera);
+        filas.set(nome, fila);
+        opcoes.signal?.addEventListener(
+          'abort',
+          () => {
+            const atual = filas.get(nome) ?? [];
+            const posicao = atual.indexOf(espera);
+            if (posicao < 0) return; // já foi concedido: cancelar não solta um lock que já se tem
+            atual.splice(posicao, 1);
+            rejeitar(new DOMException('pedido cancelado', 'AbortError'));
+          },
+          { once: true },
+        );
+      });
+    },
+    /** Os nomes com lock concedido agora. */
+    donos: () => [...donos].sort(),
+    /** Os pedidos ainda na fila (um nome por pedido). */
+    naFila: () => [...filas].flatMap(([nome, fila]) => fila.map(() => nome)).sort(),
+    /** A ordem em que os locks foram concedidos. */
+    historico: () => [...historico],
+  };
+  return gerenciador as unknown as Gerenciador & {
+    donos(): string[];
+    naFila(): string[];
+    historico(): string[];
+  };
+}
