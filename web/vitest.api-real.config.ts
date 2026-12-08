@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'jsdom',
-    include: ['scripts/verificar-api-real.ts'],
+    include: ['scripts/verificar-api-real.ts', 'scripts/verificar-api-real-uma-aba.ts'],
     setupFiles: ['fake-indexeddb/auto'],
     testTimeout: 60_000,
     reporters: ['verbose'],

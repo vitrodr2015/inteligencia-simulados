@@ -1,6 +1,6 @@
 # Plano da fatia 5: fila de respostas em IndexedDB, uma aba por prova e retomada
 
-Estado: **APROVADO** (as 12 respostas estão na tabela abaixo; onde o texto das seções 1 a 11 diverge delas, vale a tabela e a divisão ajustada). A **5a está implementada**; a 5b e a 5c seguem como PLANO.
+Estado: **APROVADO** (as 12 respostas estão na tabela abaixo; onde o texto das seções 1 a 11 diverge delas, vale a tabela e a divisão ajustada). A **5a está implementada** e a **5b está implementada** (D270); a 5c segue como PLANO.
 
 ### Respostas às 12 perguntas (aplicadas)
 
@@ -22,7 +22,13 @@ Estado: **APROVADO** (as 12 respostas estão na tabela abaixo; onde o texto das 
 ### Divisão ajustada (diverge do texto da seção 1)
 
 - **5a (feita):** v2 do banco com `fila` e `marcas`; `abrirBanco` (uma conexão por aba, dividida com a sessão); `armazenamentoDaFila`; fila persistente com escrita antes do envio e compara-e-apaga; **carregar do disco ANTES do primeiro GET (retomar)**; aviso de falha com queda para memória; marcas persistidas; descartar em silêncio a fila (registros e marcas) de uma tentativa que o GET mostra encerrada, guardando em memória a contagem para a 5c.
-- **5b:** uma aba por prova (Web Locks, segunda aba informa e assume sozinha; sem fallback).
+- **5b (feita, D270):** uma aba por prova (Web Locks, segunda aba informa e assume sozinha; sem fallback). Decisões da 5b, que mandam sobre o texto da seção 3:
+  - A posse mora na CASCA da tela, antes de ler o disco e de qualquer GET. Lock `prova:<contaId>:<tentativaId>`; primeiro `request` com `ifAvailable`, depois uma fila de pedidos CANCELÁVEL (`AbortController`): liberar e desmontar cancelam o pedido e soltam o lock.
+  - A segunda aba mostra, em `role="status"`: "Esta prova já está aberta em outra aba ou janela. Feche a outra para continuar aqui." e o link "Voltar para as provas"; não lê a fila nem as marcas, não faz GET, não monta contador nem fim do tempo e não envia nada. Ao assumir, faz a carga normal (disco, depois GET), anuncia "Esta aba assumiu a prova" (`role="status"`) e põe o foco no título.
+  - O lock é solto: ao desmontar, ao trocar de conta ou de tentativa, no logout, na perda de sessão e quando a TELA FINAL aparece (assim uma segunda aba que esperava vê "Esta tentativa já terminou" em vez de ficar presa). StrictMode não vaza nem duplica lock. Sem `contaId` conhecido não se pede lock.
+  - **SEM `navigator.locks` a prova funciona sem proteção e SEM aviso para o aluno** (só documentado). Não há fallback por canal nem por batimento, nem botão para roubar o lock. A segurança dura continua sendo o servidor (PUT idempotente, última escolha vence).
+  - **Aba dona congelada pelo navegador segurando o lock:** risco aceito até a fatia 8 (não há liberação por tempo oculto).
+  - Em memória, a fila persistente também guarda os NÚMEROS das questões descartadas de uma tentativa encerrada (`numerosDescartados()`), para a mensagem da 5c.
 - **5c:** reenvio por `online`/`visibilitychange`, `naoContada` persistido, limpeza ao sair da tela final, logout com pergunta, troca de conta apaga a anterior, aviso "N respostas não foram enviadas a tempo".
 
 ### Acréscimos (riscos e limites registrados na 5a)

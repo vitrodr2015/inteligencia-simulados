@@ -510,3 +510,30 @@ describe('persistência: o limite e a falha isolados', () => {
     expect(p.falhou()).toBe(true);
   });
 });
+
+describe('números das questões descartadas (5b, para a mensagem da 5c)', () => {
+  it('deve guardar em memória os NÚMEROS (posição + 1 na ordem da prova) das questões cujas pendentes foram descartadas', async () => {
+    const banco = abrirBanco();
+    const arm = criarArmazenamentoDaFila(banco);
+    await arm.gravarLote([
+      { tipo: 'gravar', registro: registro('q1', 'A', 1) },
+      { tipo: 'gravar', registro: registro('q3', 'B', 1) },
+      { tipo: 'gravar', registro: registro('q9', 'C', 1) }, // não é desta prova: não vira número
+    ]);
+    const m = montar({ banco, armazenamento: arm });
+    await m.fila.carregarDoDisco();
+
+    await m.fila.descartarEncerrada(['q3', 'q2', 'q1']); // a ordem da prova: q3 é a 1ª, q2 a 2ª, q1 a 3ª
+
+    expect(m.fila.numerosDescartados()).toEqual([1, 3]);
+    expect(m.fila.descartadasNoCarregamento()).toBe(3);
+    expect(m.envios).toHaveLength(0);
+  });
+
+  it('deve não guardar número nenhum quando nada foi descartado (a tentativa não estava encerrada)', async () => {
+    const m = montar();
+    await m.fila.carregarDoDisco();
+
+    expect(m.fila.numerosDescartados()).toEqual([]);
+  });
+});

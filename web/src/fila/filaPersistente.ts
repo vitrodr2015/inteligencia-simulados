@@ -29,6 +29,8 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
   let versao = 0;
   let carregadas = 0;
   let descartadas = 0;
+  let idsCarregados: readonly string[] = [];
+  let numerosDescartados: readonly number[] = [];
   let marcas: readonly string[] = [];
   let carga: Promise<void> | null = null;
   let descarte: Promise<void> | null = null;
@@ -78,6 +80,7 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
         })),
       );
       carregadas = lido.pendentes.length;
+      idsCarregados = lido.pendentes.map((r) => r.questaoId);
       marcas = lido.marcas;
     } catch {
       // Falha de LEITURA (ou banco bloqueado por mais de 5 s): descarta o que não pôde ler, segue em memória e avisa.
@@ -106,11 +109,16 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
 
     /**
      * O GET mostrou a tentativa ENCERRADA: descarta a fila e as marcas dela no disco SEM reenviar nada, e guarda quantas respostas
-     * eram (a 5c mostra "N respostas não foram enviadas a tempo"). Idempotente.
+     * eram e QUAIS (os números das questões, a posição + 1 na ordem da prova: `ordemDasQuestoes`) para a 5c mostrar "N respostas não
+     * foram enviadas a tempo". Só em memória. Idempotente.
      */
-    descartarEncerrada(): Promise<void> {
+    descartarEncerrada(ordemDasQuestoes: readonly string[] = []): Promise<void> {
       descarte ??= (async () => {
         descartadas = carregadas;
+        numerosDescartados = idsCarregados
+          .map((id) => ordemDasQuestoes.indexOf(id) + 1)
+          .filter((numero) => numero > 0)
+          .sort((a, b) => a - b);
         fila.esquecerCarregadas();
         marcas = [];
         await persistencia.descartarTentativa();
@@ -136,6 +144,8 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
     versaoDoDisco: () => versao,
     /** Quantas respostas pendentes vieram do disco e foram descartadas porque o servidor já encerrou a tentativa (para a 5c). */
     descartadasNoCarregamento: () => descartadas,
+    /** Os NÚMEROS das questões cujas respostas pendentes foram descartadas (a 5c os usa na mensagem). */
+    numerosDescartados: (): readonly number[] => numerosDescartados,
     carregadasDoDisco: () => carregadas,
     /** Só para testes: o aviso de falha ligado de fora. */
     persistenciaFalhou: () => persistencia.falhou(),

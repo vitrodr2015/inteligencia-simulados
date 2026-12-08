@@ -18,6 +18,7 @@ export function obterGerente(): Gerente {
       api: cliente,
       armazenamento: criarArmazenamento(NOME_DO_BANCO, banco),
       armazenamentoDaFila: criarArmazenamentoDaFila(banco),
+      gerenciadorDeProva: gerenciadorDoNavegador(), // undefined sem Web Locks: a prova segue sem a proteção de aba única
       bloqueio: criarBloqueio(gerenciadorDoNavegador()),
       canal: criarCanal(),
     });

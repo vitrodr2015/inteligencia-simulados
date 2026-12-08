@@ -14,6 +14,7 @@ import estilos from './Prova.module.css';
 import { TelaFinal } from './TelaFinal';
 import { useFilaDeRespostas } from './useFilaDeRespostas';
 import { useFimDoTempo } from './useFimDoTempo';
+import { usePosseDaProva } from './usePosseDaProva';
 
 /**
  * A tela da prova (D253). Abre na hora com a tentativa que já está no cache (veio do POST /tentativas) e SEMPRE reconsulta o
@@ -24,6 +25,50 @@ export function TelaDaProva({ id }: { id: string }) {
   useTitulo(textos.tentativa.titulo);
   const { estado } = useAutenticacao();
   const contaId = estado.status === 'logado' ? estado.usuario.id : '';
+  // UMA aba por prova (D270): a posse vem ANTES de ler o disco e de qualquer GET.
+  const posse = usePosseDaProva(contaId, id);
+  const situacao = posse.estado();
+
+  if (contaId === '' || situacao === 'verificando') {
+    return <p role="status">{textos.tentativa.carregando}</p>;
+  }
+  if (situacao === 'outra') {
+    // Outra aba é a dona: nada é lido do disco, nada é pedido e nada é enviado; esta aba assume sozinha quando ela sair.
+    return (
+      <>
+        <h1>{textos.tentativa.titulo}</h1>
+        <p role="status">{textos.tentativa.outraAba.aviso}</p>
+        <p>
+          <Link to="/">{textos.tentativa.voltar}</Link>
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      {posse.assumiu() && <p role="status">{textos.tentativa.outraAba.assumiu}</p>}
+      <ProvaDaAbaDona
+        id={id}
+        contaId={contaId}
+        assumiu={posse.assumiu()}
+        aoTelaFinal={posse.liberar}
+      />
+    </>
+  );
+}
+
+/** A prova na aba que é a DONA (ou na que já soltou o lock, na tela final): fila no disco, GET e a tela de sempre. */
+function ProvaDaAbaDona({
+  id,
+  contaId,
+  assumiu,
+  aoTelaFinal,
+}: {
+  id: string;
+  contaId: string;
+  assumiu: boolean;
+  aoTelaFinal: () => void;
+}) {
   const aoEventoRef = useRef<((evento: EventoDaFila) => void) | null>(null);
   const prazoRef = useRef<number | null>(null);
   const fila = useFilaDeRespostas({
@@ -48,7 +93,14 @@ export function TelaDaProva({ id }: { id: string }) {
           {disco.bloqueada ? textos.tentativa.armazenamento.bloqueado : textos.tentativa.carregando}
         </p>
       ) : (
-        <ProvaDaTentativa id={id} fila={fila} aoEventoRef={aoEventoRef} prazoRef={prazoRef} />
+        <ProvaDaTentativa
+          id={id}
+          fila={fila}
+          aoEventoRef={aoEventoRef}
+          prazoRef={prazoRef}
+          assumiu={assumiu}
+          aoTelaFinal={aoTelaFinal}
+        />
       )}
     </>
   );
@@ -59,11 +111,15 @@ function ProvaDaTentativa({
   fila,
   aoEventoRef,
   prazoRef,
+  assumiu,
+  aoTelaFinal,
 }: {
   id: string;
   fila: FilaPersistente;
   aoEventoRef: RefObject<((evento: EventoDaFila) => void) | null>;
   prazoRef: RefObject<number | null>;
+  assumiu: boolean;
+  aoTelaFinal: () => void;
 }) {
   const { api, estado } = useAutenticacao();
   const navegar = useNavigate();
@@ -113,6 +169,21 @@ function ProvaDaTentativa({
   });
 
   const dados = consulta.data;
+  // A TELA FINAL solta o lock da prova (D270): a fila não escreve mais e uma segunda aba que esperava vê a tentativa encerrada.
+  const telaFinal =
+    fim.estado().fase === 'terminou' && fim.estado().resultado?.doFinalizar === true;
+  useEffect(() => {
+    if (telaFinal) aoTelaFinal();
+  }, [telaFinal, aoTelaFinal]);
+  // Ao ASSUMIR a prova de outra aba, o foco vai para o título depois que a prova carregou.
+  const tituloRef = useRef<HTMLHeadingElement>(null);
+  const focouAoAssumir = useRef(false);
+  useEffect(() => {
+    if (!assumiu || focouAoAssumir.current || dados === undefined) return;
+    if (tituloRef.current === null) return;
+    focouAoAssumir.current = true;
+    tituloRef.current.focus();
+  }, [assumiu, dados]);
   const retomou = useRef(false);
   useEffect(() => {
     if (dados === undefined) return;
@@ -120,7 +191,10 @@ function ProvaDaTentativa({
     prazoRef.current = Number.isFinite(prazo) ? prazo : null; // a validade dos registros do disco (prazoEm + 10 min)
     const encerrada = dados.status !== 'EM_ANDAMENTO';
     // O GET mostra a tentativa ENCERRADA: o que veio do disco não vale e nada é reenviado (D271).
-    if (encerrada) void fila.descartarEncerrada();
+    if (encerrada) {
+      const ordem = [...dados.questoes].sort((a, b) => a.ordem - b.ordem).map((q) => q.questaoId);
+      void fila.descartarEncerrada(ordem); // guarda em memória os NÚMEROS das questões descartadas (a 5c os usa)
+    }
     fila.restaurar(
       dados.respostas.map(({ questaoId, alternativa }) => ({ questaoId, alternativa })),
     );
@@ -208,7 +282,9 @@ function ProvaDaTentativa({
 
   return (
     <>
-      <h1>{textos.tentativa.titulo}</h1>
+      <h1 ref={tituloRef} tabIndex={-1}>
+        {textos.tentativa.titulo}
+      </h1>
       {consulta.isError && (
         <div role="alert">
           <p>{textos.tentativa.erroAoAtualizar}</p>
