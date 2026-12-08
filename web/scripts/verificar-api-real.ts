@@ -11,9 +11,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { baseUrlConfigurada, buscarTermosVigentes, criarCliente } from '../src/api/cliente';
 import { semear, type Semente } from '../e2e/seed';
+import { criarRelogioDoServidor, type RelogioDoServidor } from '../src/relogio/relogioDoServidor';
 import { ErroDaApi, tentativaIdDoErro } from '../src/api/erro';
 import { buscarPaginaDeProvas, buscarTentativa, iniciarTentativa } from '../src/provas/api';
-import { enviarResposta } from '../src/tentativa/envio';
+import { conferirTentativa, enviarFinalizar, enviarResposta } from '../src/tentativa/envio';
+import { criarFimDoTempo } from '../src/tentativa/fimDoTempo';
+import { criarFinalizador } from '../src/tentativa/finalizar';
 import type { FilaDeRespostas } from '../src/tentativa/FilaDeRespostas';
 import { criarFilaEmMemoria } from '../src/tentativa/filaEmMemoria';
 import { resultadoDoEnvio } from '../src/tentativa/resultadoDoEnvio';
@@ -37,7 +40,7 @@ function nota(texto: string) {
 }
 
 /** Uma "aba" nova: banco e memória próprios (ou o MESMO banco, se o nome for repetido = recarregar a página). */
-function novaAba(banco: string) {
+function novaAba(banco: string, relogio?: RelogioDoServidor) {
   const api = criarCliente(BASE);
   const armazenamento = criarArmazenamento(banco);
   const gerente = criarGerente({
@@ -45,6 +48,7 @@ function novaAba(banco: string) {
     armazenamento,
     bloqueio: criarBloqueio(undefined), // sem navigator.locks: o fallback da aba
     canal: criarCanal(`canal-real-${banco}`),
+    ...(relogio ? { relogio } : {}),
   });
   api.use(gerente.middleware);
   return { api, armazenamento, gerente };
@@ -890,4 +894,309 @@ describe('API real: responder com a camada de envio da 4b (fatia 4b)', () => {
       '409 TENTATIVA_ENCERRADA com detalhes.motivo FINALIZADA; a fila travou e marcou "não contada"',
     );
   });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fatia 4c: o relógio, o contador e o fim do tempo, com os módulos REAIS (relógio, amostras no middleware, fila, sequência do
+// 0:00 e finalizador) contra a API real e a PROVA CURTA da semente (1 minuto, 3 questões). Seis alunos em paralelo, ~65 s de espera.
+// O cliente direto chama o finalizar só nos passos que OBSERVAM o servidor (R4); a tela só o chama pelo 0:00.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const dormir = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
+const dormirAte = (instante: number) => dormir(Math.max(0, instante - Date.now()));
+
+/** Relógio local com um DESVIO que o roteiro pode mudar (o aparelho com o relógio errado). */
+function relogioComDesvio() {
+  const desvio = { ms: 0 };
+  const relogio = criarRelogioDoServidor({
+    relogio: { mono: () => performance.now() + desvio.ms, parede: () => Date.now() + desvio.ms },
+  });
+  return { relogio, desvio };
+}
+
+interface Trafego {
+  metodo: string;
+  caminho: string;
+  corpoEnviado: string;
+  corpoRecebido: string;
+  status: number;
+}
+
+/** Guarda o corpo de TODA requisição e resposta das rotas de tentativa (para conferir tempoGastoMs e gabarito no tráfego real). */
+function gravarTrafego() {
+  const original = globalThis.fetch;
+  const trafego: Trafego[] = [];
+  globalThis.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const pedido = entrada instanceof Request ? entrada : null;
+    const caminho = pedido ? new URL(pedido.url).pathname : '';
+    const enviado = pedido && /tentativas/.test(caminho) ? await pedido.clone().text() : '';
+    const resposta = await original(entrada, init);
+    if (pedido && /tentativas/.test(caminho)) {
+      trafego.push({
+        metodo: pedido.method,
+        caminho,
+        corpoEnviado: enviado,
+        corpoRecebido: await resposta.clone().text(),
+        status: resposta.status,
+      });
+    }
+    return resposta;
+  };
+  return {
+    trafego,
+    parar: () => {
+      globalThis.fetch = original;
+    },
+  };
+}
+
+async function prepararNaProvaCurta(banco: string, relogio?: RelogioDoServidor) {
+  const aba = novaAba(banco, relogio);
+  const { usuario } = await novoAluno(aba);
+  const tentativa = await iniciarTentativa(aba.api, (await obterSemente()).provaCurtaId);
+  const ids = [...tentativa.questoes].sort((a, b) => a.ordem - b.ordem).map((q) => q.questaoId);
+  return {
+    aba,
+    contaId: usuario.id,
+    tentativaId: tentativa.id,
+    prazoMs: Date.parse(tentativa.prazoEm),
+    iniciouEm: Date.now(),
+    ids,
+  };
+}
+
+type Preparada = Awaited<ReturnType<typeof prepararNaProvaCurta>>;
+
+function montarFim(p: Preparada, relogio: RelogioDoServidor) {
+  const fila = criarFilaEmMemoria({
+    contaId: p.contaId,
+    tentativaId: p.tentativaId,
+    contaAtual: p.aba.gerente.contaAtual,
+    enviar: (q, a) => enviarResposta(p.aba.api, p.tentativaId, q, a),
+  });
+  const terminou: (string | null)[] = [];
+  const fim = criarFimDoTempo({
+    relogio,
+    fila,
+    conferir: (sinal) => conferirTentativa(p.aba.api, relogio, p.tentativaId, sinal),
+    finalizador: criarFinalizador({
+      contaId: p.contaId,
+      contaAtual: p.aba.gerente.contaAtual,
+      enviar: () => enviarFinalizar(p.aba.api, p.tentativaId),
+    }),
+    aoTerminar: (motivo) => {
+      terminou.push(motivo);
+      fila.encerrar(motivo);
+    },
+  });
+  return { fila, fim, terminou };
+}
+
+/** Espera o contador chegar ao 0:00 (segundos exibidos = 0), conferindo a cada 250 ms, como o tique da tela. */
+async function esperarOZero(relogio: RelogioDoServidor, prazoMs: number) {
+  for (;;) {
+    const restante = relogio.restanteMinimoMs(prazoMs);
+    if (restante !== null && Math.floor(Math.max(0, restante) / 1000) === 0) return;
+    await dormir(250);
+  }
+}
+
+describe('API real: o relógio e o fim do tempo com a prova curta (fatia 4c)', () => {
+  it('R1 a R7. seis alunos em paralelo: folga do relógio, relógio adiantado, 0:00 natural, expiração (PUT, finalizar e GET primeiro)', async () => {
+    const gravador = gravarTrafego();
+    try {
+      const { relogio: relogioAdiantado, desvio } = relogioComDesvio();
+      const [a1, a2, a3, a4, a5, a6] = await Promise.all([
+        prepararNaProvaCurta('banco-4c-1'),
+        prepararNaProvaCurta('banco-4c-2', relogioAdiantado),
+        prepararNaProvaCurta('banco-4c-3'),
+        prepararNaProvaCurta('banco-4c-4'),
+        prepararNaProvaCurta('banco-4c-5'),
+        prepararNaProvaCurta('banco-4c-6'),
+      ]);
+      const duracaoMs = a1.prazoMs - a1.iniciouEm;
+      expect(duracaoMs).toBeGreaterThan(55_000); // a prova curta tem 1 minuto
+      expect(duracaoMs).toBeLessThan(61_000);
+
+      // R1: a estimativa do contador nunca excede o restante verdadeiro (o servidor e o teste usam o MESMO relógio da máquina).
+      async function folgaDoRelogio() {
+        const folgas: number[] = [];
+        for (const depois of [0, 500, 1500, 3000, 6000, 12_000, 20_000, 35_000]) {
+          await dormirAte(a1.iniciouEm + depois);
+          await buscarTentativa(a1.aba.api, a1.tentativaId); // uma amostra nova, pelo middleware
+          const verdadeiro = a1.prazoMs - Date.now();
+          const estimado = a1.aba.gerente.relogio.restanteMinimoMs(a1.prazoMs) as number;
+          folgas.push(verdadeiro - estimado);
+        }
+        return folgas;
+      }
+
+      // R2: o relógio do aparelho passa a andar 10 s ADIANTADO; no 0:00 local o servidor ainda tem ~10 s => ressincroniza.
+      async function relogioAdiantadoDe10s() {
+        const { fila, fim, terminou } = montarFim(a2, relogioAdiantado);
+        await dormirAte(a2.iniciouEm + 20_000);
+        desvio.ms += 10_000; // o aparelho "pula" 10 s para a frente
+        await esperarOZero(relogioAdiantado, a2.prazoMs);
+        const antes = Date.now();
+        await fim.iniciar();
+        const aposResync = {
+          fase: fim.estado().fase,
+          ajustes: fim.estado().ajustes,
+          travada: fila.travada(),
+          restanteDoContadorMs: relogioAdiantado.restanteMinimoMs(a2.prazoMs) as number,
+          verdadeiroMs: a2.prazoMs - Date.now(),
+          statusNoServidor: (await buscarTentativa(a2.aba.api, a2.tentativaId)).status,
+          quandoMs: antes - a2.iniciouEm,
+        };
+        await esperarOZero(relogioAdiantado, a2.prazoMs); // o novo 0:00 (agora com o relógio certo)
+        await fim.iniciar();
+        const final = (await buscarTentativa(a2.aba.api, a2.tentativaId)).status;
+        return { aposResync, fase: fim.estado().fase, terminou, final };
+      }
+
+      // R3: o 0:00 natural: confere, trava, envia o pendente e finaliza; o GET mostra FINALIZADA.
+      async function zeroNatural() {
+        const relogio = a3.aba.gerente.relogio;
+        const { fila, fim, terminou } = montarFim(a3, relogio);
+        await dormirAte(a3.iniciouEm + 30_000);
+        fila.registrar(a3.ids[0] as string, 'B');
+        await aguardarEstado(fila, a3.ids[0] as string, 'salva');
+        await esperarOZero(relogio, a3.prazoMs);
+        await fim.iniciar();
+        const lida = await buscarTentativa(a3.aba.api, a3.tentativaId);
+        return {
+          fase: fim.estado().fase,
+          terminou,
+          status: lida.status,
+          respostas: lida.respostas.length,
+          travada: fila.travada(),
+        };
+      }
+
+      // R4 e R5: deixar EXPIRAR. a4: o PUT é o primeiro a tocar (409 e "não contada") e depois o finalizar; a5: o finalizar é o
+      // PRIMEIRO a tocar; a6: o GET é o primeiro a tocar.
+      const tolerancia = 3000;
+      const depoisDoPrazo = Math.max(a4.prazoMs, a5.prazoMs, a6.prazoMs) + tolerancia + 2500;
+      async function expirarComPut() {
+        const { fila } = montarFim(a4, a4.aba.gerente.relogio);
+        await dormirAte(depoisDoPrazo);
+        fila.registrar(a4.ids[0] as string, 'C');
+        await aguardarEstado(fila, a4.ids[0] as string, 'naoContada');
+        const depois = await a4.aba.api.POST('/api/v1/tentativas/{id}/finalizar', {
+          params: { path: { id: a4.tentativaId } },
+        });
+        return {
+          motivo: fila.encerramento()?.motivo,
+          estadoDaQuestao: fila.estadoDe(a4.ids[0] as string).estado,
+          finalizar: depois.response.status,
+          statusDoFinalizar: depois.data?.status,
+        };
+      }
+      async function expirarComFinalizar() {
+        await dormirAte(depoisDoPrazo);
+        const r = await a5.aba.api.POST('/api/v1/tentativas/{id}/finalizar', {
+          params: { path: { id: a5.tentativaId } },
+        });
+        const lida = await buscarTentativa(a5.aba.api, a5.tentativaId);
+        return {
+          http: r.response.status,
+          status: r.data?.status,
+          nota: r.data?.nota,
+          statusDoGet: lida.status,
+        };
+      }
+      async function expirarComGet() {
+        await dormirAte(depoisDoPrazo);
+        const lida = await buscarTentativa(a6.aba.api, a6.tentativaId);
+        return { status: lida.status, tempoRestante: lida.tempoRestanteSegundos };
+      }
+
+      const [folgas, adiantado, natural, comPut, comFinalizar, comGet] = await Promise.all([
+        folgaDoRelogio(),
+        relogioAdiantadoDe10s(),
+        zeroNatural(),
+        expirarComPut(),
+        expirarComFinalizar(),
+        expirarComGet(),
+      ]);
+
+      // R1
+      const piorExcesso = Math.min(...folgas); // negativo = a estimativa passou do verdadeiro
+      const maiorFolga = Math.max(...folgas);
+      expect(piorExcesso).toBeGreaterThanOrEqual(-5); // nunca mostra mais tempo (5 ms de tolerância do relógio da máquina)
+      expect(maiorFolga).toBeLessThan(3500); // e erra por pouco para menos (1 s do Date + a latência local)
+      nota(
+        `R1: ${folgas.length} medidas; folga (verdadeiro - estimado) entre ${Math.round(piorExcesso)} ms e ${Math.round(maiorFolga)} ms: a estimativa NUNCA passou do verdadeiro`,
+      );
+
+      // R2
+      expect(adiantado.aposResync.ajustes).toBe(1);
+      expect(adiantado.aposResync.fase).toBe('contando');
+      expect(adiantado.aposResync.travada).toBe(false);
+      expect(adiantado.aposResync.statusNoServidor).toBe('EM_ANDAMENTO'); // nada foi finalizado
+      expect(adiantado.aposResync.restanteDoContadorMs).toBeGreaterThan(5000);
+      expect(adiantado.aposResync.restanteDoContadorMs).toBeLessThanOrEqual(
+        adiantado.aposResync.verdadeiroMs + 5,
+      );
+      expect(adiantado.fase).toBe('terminou');
+      expect(adiantado.terminou).toEqual(['FINALIZADA']);
+      expect(adiantado.final).toBe('FINALIZADA');
+      nota(
+        `R2: relógio adiantado 10 s: no 0:00 local (aos ${Math.round(adiantado.aposResync.quandoMs / 1000)} s) o GET mostrou ~${Math.round(adiantado.aposResync.verdadeiroMs / 1000)} s de verdade; ressincronizou (contador ~${Math.round(adiantado.aposResync.restanteDoContadorMs / 1000)} s, nunca acima do verdadeiro), NÃO finalizou nem travou; no novo 0:00 finalizou (FINALIZADA)`,
+      );
+
+      // R3
+      expect(natural.fase).toBe('terminou');
+      expect(natural.terminou).toEqual(['FINALIZADA']);
+      expect(natural.status).toBe('FINALIZADA');
+      expect(natural.respostas).toBe(1);
+      expect(natural.travada).toBe(true);
+      nota(
+        'R3: 0:00 natural: conferiu o GET, travou, enviou o pendente e finalizou UMA vez; o GET mostra FINALIZADA com a resposta salva',
+      );
+
+      // R4 e R5
+      expect(comPut.estadoDaQuestao).toBe('naoContada');
+      expect(comPut.motivo).toBe('EXPIRADA');
+      nota(
+        `R5: PUT depois do prazo + tolerância: 409 TENTATIVA_ENCERRADA (motivo ${comPut.motivo}); a questão ficou "não contada". O finalizar logo depois: HTTP ${comPut.finalizar} com status ${comPut.statusDoFinalizar}`,
+      );
+      expect(comPut.finalizar).toBe(200);
+      nota(
+        `R4: finalizar como PRIMEIRO toque depois do prazo: HTTP ${comFinalizar.http} com status ${comFinalizar.status} (sem 409; nota ${comFinalizar.nota} só do que foi salvo); o GET seguinte mostra ${comFinalizar.statusDoGet}`,
+      );
+      nota(
+        `R4: GET como PRIMEIRO toque depois do prazo: status ${comGet.status} (tempoRestanteSegundos ${comGet.tempoRestante}): o próprio GET expira a tentativa`,
+      );
+      expect(['EXPIRADA', 'FINALIZADA']).toContain(comFinalizar.status);
+      expect(comGet.status).toBe('EXPIRADA');
+      expect(comGet.tempoRestante).toBeNull();
+      expect(comFinalizar.http).toBe(200);
+
+      // R6: nenhum corpo carrega tempoGastoMs (PUT só com a alternativa; finalizar sem corpo)
+      const puts = gravador.trafego.filter((x) => x.metodo === 'PUT');
+      const finalizacoes = gravador.trafego.filter((x) => x.caminho.endsWith('/finalizar'));
+      expect(puts.length).toBeGreaterThanOrEqual(2);
+      for (const x of puts)
+        expect(Object.keys(JSON.parse(x.corpoEnviado) as object)).toEqual(['alternativa']);
+      for (const x of finalizacoes) expect(x.corpoEnviado).toBe('');
+      expect(JSON.stringify(gravador.trafego.map((x) => x.corpoEnviado))).not.toMatch(
+        /tempoGastoMs/i,
+      );
+      nota(
+        `R6: ${puts.length} PUT (corpo só com "alternativa") e ${finalizacoes.length} finalizar (sem corpo); nenhum tempoGastoMs no tráfego`,
+      );
+
+      // R7: nenhuma resposta das rotas de tentativa traz gabarito, explicação nem "correta"
+      for (const x of gravador.trafego)
+        expect(x.corpoRecebido, `${x.metodo} ${x.caminho}`).not.toMatch(
+          /gabarito|explicacao|correta/i,
+        );
+      nota(
+        `R7: ${gravador.trafego.length} respostas das rotas de tentativa conferidas: nenhuma traz gabarito, explicação nem "correta"`,
+      );
+    } finally {
+      gravador.parar();
+    }
+  }, 150_000);
 });

@@ -15,6 +15,10 @@ import type { components, paths } from '../src/api/schema';
 
 type Alternativa = components['schemas']['AlternativaRequest'];
 
+/** A prova curta do fim do tempo (4c): 1 minuto e 3 questões. */
+export const DURACAO_DA_PROVA_CURTA_MINUTOS = 1;
+export const QUESTOES_DA_PROVA_CURTA = 3;
+
 export interface Semente {
   readonly materiaId: string;
   readonly subtopicoId: string;
@@ -25,6 +29,10 @@ export interface Semente {
   readonly rascunhoId: string;
   readonly quantidadeDeQuestoes: number;
   readonly duracaoMinutos: number;
+  /** Prova PUBLICADA de 1 minuto e 3 questões, para o fim do tempo (4c). */
+  readonly provaCurtaId: string;
+  readonly tituloDaProvaCurta: string;
+  readonly quantidadeDeQuestoesDaProvaCurta: number;
 }
 
 const LETRAS = ['A', 'B', 'C', 'D', 'E'] as const;
@@ -50,7 +58,7 @@ function exigir(nome: string): string {
 }
 
 /**
- * Cria a semente pela API: matéria, subtópico, uma prova com 5 questões (gabarito aplicado e prova publicada) e uma prova em
+ * Cria a semente pela API: matéria, subtópico, uma prova com 5 questões e uma PROVA CURTA (1 minuto, 3 questões), ambas com gabarito e publicadas, e uma prova em
  * rascunho. Cada execução usa nomes novos e sorteia o ano e o semestre pelo sufixo aleatório: a API recusa (409) duas provas com
  * a mesma banca, ano e semestre, então repetir a semente exige variar isso. Mesmo assim, o mais seguro é UMA semente por banco.
  */
@@ -102,56 +110,92 @@ export async function semear(
     }),
   );
 
-  const tituloDaProva = `Simulado fictício ${sufixo}`;
-  const duracaoMinutos = 30;
-  const prova = await dar(
-    'prova',
-    api.POST('/api/v1/admin/provas', {
-      ...cabecalhos,
-      body: {
-        titulo: tituloDaProva,
-        banca: 'Banca Fictícia',
-        ano: 2000 + (Number.parseInt(sufixo, 16) % 101),
-        semestre: 1 + (Number.parseInt(sufixo, 16) % 2),
-        duracaoMinutos,
-        quantidadeQuestoes: QUESTOES.length,
-      },
-    }),
-  );
+  const numero = Number.parseInt(sufixo, 16);
 
-  for (const [indice, questao] of QUESTOES.entries()) {
-    const alternativas: Alternativa[] = LETRAS.map((letra, i) => ({
-      letra,
-      texto: questao.opcoes[i] ?? '',
-    }));
-    await dar(
-      `questão ${indice + 1}`,
-      api.POST('/api/v1/admin/provas/{id}/questoes', {
+  /** Cria uma prova com as primeiras `quantas` questões, aplica o gabarito e a publica (tudo pela API). */
+  async function criarProvaPublicada(dados: {
+    titulo: string;
+    banca: string;
+    ano: number;
+    semestre: number;
+    duracaoMinutos: number;
+    quantas: number;
+  }) {
+    const questoes = QUESTOES.slice(0, dados.quantas);
+    const prova = await dar(
+      'prova',
+      api.POST('/api/v1/admin/provas', {
         ...cabecalhos,
-        params: { path: { id: prova.id } },
         body: {
-          numero: indice + 1,
-          subtopicoId: subtopico.id,
-          enunciado: questao.enunciado,
-          alternativas,
-          dificuldade: 'FACIL',
+          titulo: dados.titulo,
+          banca: dados.banca,
+          ano: dados.ano,
+          semestre: dados.semestre,
+          duracaoMinutos: dados.duracaoMinutos,
+          quantidadeQuestoes: questoes.length,
         },
       }),
     );
+    for (const [indice, questao] of questoes.entries()) {
+      const alternativas: Alternativa[] = LETRAS.map((letra, i) => ({
+        letra,
+        texto: questao.opcoes[i] ?? '',
+      }));
+      await dar(
+        `questão ${indice + 1}`,
+        api.POST('/api/v1/admin/provas/{id}/questoes', {
+          ...cabecalhos,
+          params: { path: { id: prova.id } },
+          body: {
+            numero: indice + 1,
+            subtopicoId: subtopico.id,
+            enunciado: questao.enunciado,
+            alternativas,
+            dificuldade: 'FACIL',
+          },
+        }),
+      );
+    }
+    await dar(
+      'gabarito',
+      api.PUT('/api/v1/admin/provas/{id}/gabarito', {
+        ...cabecalhos,
+        params: { path: { id: prova.id } },
+        body: { itens: questoes.map((q, i) => ({ numero: i + 1, gabarito: q.gabarito })) },
+      }),
+    );
+    await dar(
+      'publicação',
+      api.PATCH('/api/v1/provas/{id}/publish', {
+        ...cabecalhos,
+        params: { path: { id: prova.id } },
+      }),
+    );
+    return prova;
   }
 
-  await dar(
-    'gabarito',
-    api.PUT('/api/v1/admin/provas/{id}/gabarito', {
-      ...cabecalhos,
-      params: { path: { id: prova.id } },
-      body: { itens: QUESTOES.map((q, i) => ({ numero: i + 1, gabarito: q.gabarito })) },
-    }),
-  );
-  await dar(
-    'publicação',
-    api.PATCH('/api/v1/provas/{id}/publish', { ...cabecalhos, params: { path: { id: prova.id } } }),
-  );
+  const tituloDaProva = `Simulado fictício ${sufixo}`;
+  const duracaoMinutos = 30;
+  const prova = await criarProvaPublicada({
+    titulo: tituloDaProva,
+    banca: 'Banca Fictícia',
+    ano: 2000 + (numero % 101),
+    semestre: 1 + (numero % 2),
+    duracaoMinutos,
+    quantas: QUESTOES.length,
+  });
+
+  // A PROVA CURTA (1 minuto, 3 questões) serve ao fim do tempo (fatia 4c). Banca, ano e semestre DIFERENTES da principal: a API
+  // recusa (409) duas provas com a mesma banca, ano e semestre.
+  const tituloDaProvaCurta = `Prova curta fictícia ${sufixo}`;
+  const provaCurta = await criarProvaPublicada({
+    titulo: tituloDaProvaCurta,
+    banca: 'Banca Fictícia Curta',
+    ano: 2000 + ((numero + 1) % 101),
+    semestre: 1 + ((numero + 1) % 2),
+    duracaoMinutos: DURACAO_DA_PROVA_CURTA_MINUTOS,
+    quantas: QUESTOES_DA_PROVA_CURTA,
+  });
 
   const rascunho = await dar(
     'prova em rascunho',
@@ -173,6 +217,9 @@ export async function semear(
     rascunhoId: rascunho.id,
     quantidadeDeQuestoes: QUESTOES.length,
     duracaoMinutos,
+    provaCurtaId: provaCurta.id,
+    tituloDaProvaCurta,
+    quantidadeDeQuestoesDaProvaCurta: QUESTOES_DA_PROVA_CURTA,
   };
 }
 
