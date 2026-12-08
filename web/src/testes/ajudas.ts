@@ -3,6 +3,7 @@ import { criarCliente } from '../api/cliente';
 import { criarArmazenamento } from '../sessao/armazenamento';
 import { criarBloqueio, type Gerenciador } from '../sessao/bloqueio';
 import { criarCanal } from '../sessao/canal';
+import type { RelogioDoServidor } from '../relogio/relogioDoServidor';
 import { criarGerente } from '../sessao/gerente';
 
 /** Todos os dados destes testes são FICTÍCIOS: nada aqui se parece com token, e-mail ou senha reais. */
@@ -82,7 +83,13 @@ const abertos: Array<{ fechar: () => void }> = [];
 
 /** Uma "aba": cliente, armazenamento (o IndexedDB é o mesmo entre as abas do teste), bloqueio e canal. */
 export function criarAba(
-  opcoes: { gerenciador?: Gerenciador; canal?: string; banco?: string } = {},
+  opcoes: {
+    gerenciador?: Gerenciador;
+    canal?: string;
+    banco?: string;
+    /** O relógio do servidor da aba (os testes do 0:00 injetam um com o relógio local controlado). */
+    relogio?: RelogioDoServidor;
+  } = {},
 ) {
   const api = criarCliente();
   const armazenamento = criarArmazenamento(opcoes.banco);
@@ -92,6 +99,7 @@ export function criarAba(
     bloqueio: criarBloqueio(opcoes.gerenciador),
     canal: criarCanal(opcoes.canal ?? `canal-de-teste-${++contador}`),
     agora: () => relogio.agora,
+    ...(opcoes.relogio ? { relogio: opcoes.relogio } : {}),
   });
   api.use(gerente.middleware);
   abertos.push({
