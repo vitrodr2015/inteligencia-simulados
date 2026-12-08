@@ -419,6 +419,9 @@ export function criarGerente({
       return () => ouvintes.delete(ouvinte);
     },
 
+    /** O id público da conta com que esta aba está logada (ou null). Não é segredo; a fila de respostas confere antes de enviar (D257). */
+    contaAtual: (): string | null => contaDaAba,
+
     /** Só para testes e guardas: há access em memória? (Nunca devolve o token.) */
     temAccess: () => access !== null,
 

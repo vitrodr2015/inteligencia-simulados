@@ -50,6 +50,20 @@ function pagina(provas: unknown[], numero = 0, totalPaginas = 1, total = provas.
   return { conteudo: provas, pagina: numero, tamanho: 20, totalElementos: total, totalPaginas };
 }
 
+/** Uma questão da tentativa, como a API a devolve (sem gabarito): conteúdo FICTÍCIO. */
+function questaoDaTentativa(n: number) {
+  return {
+    questaoId: uuid(100 + n),
+    ordem: n,
+    versao: 1,
+    enunciado: `Enunciado fictício ${n}`,
+    textoApoio: null,
+    grupoApoio: null,
+    imagemUrl: null,
+    alternativas: ['A', 'B', 'C', 'D', 'E'].map((letra) => ({ letra, texto: `Opção ${letra}` })),
+  };
+}
+
 function tentativa(n: number, extra: Record<string, unknown> = {}) {
   return {
     id: uuid(n),
@@ -60,7 +74,7 @@ function tentativa(n: number, extra: Record<string, unknown> = {}) {
     finalizadaEm: null,
     nota: null,
     tempoRestanteSegundos: 5400,
-    questoes: [],
+    questoes: [questaoDaTentativa(1), questaoDaTentativa(2)],
     respostas: [],
     ...extra,
   };
@@ -309,7 +323,7 @@ describe('iniciar a tentativa', () => {
     return resultado;
   }
 
-  it('deve mandar o provaId, guardar a resposta e ir ao marcador com o código e o prazo (201)', async () => {
+  it('deve mandar o provaId, guardar a resposta e ir à tela da prova, reconsultando a tentativa ao montar (201)', async () => {
     const { aba } = await comUmaProva();
     const corpos: unknown[] = [];
     let leituras = 0;
@@ -332,11 +346,17 @@ describe('iniciar a tentativa', () => {
       await screen.findByRole('heading', { level: 1, name: textos.tentativa.titulo }),
     ).toBeVisible();
     expect(corpos).toEqual([{ provaId: uuid(1) }]);
-    expect(screen.getByText(textos.tentativa.id(uuid(7)))).toBeInTheDocument();
-    expect(screen.getByText(/^Prazo para terminar: .+/)).toBeInTheDocument();
-    expect(screen.getByText(textos.tentativa.proximaFatia)).toBeInTheDocument();
+    // A tela abre na hora com a tentativa do POST (já no cache) e SEMPRE reconsulta o GET ao montar (D253).
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: textos.tentativa.tituloDaQuestao(1, 2),
+      }),
+    ).toBeVisible();
+    expect(screen.getByText('Enunciado fictício 1')).toBeVisible();
+    expect(document.querySelector('[data-espaco-do-contador]')).not.toBeNull(); // reservado para a 4c
     expect(screen.queryByText(textos.tentativa.encerrada)).not.toBeInTheDocument();
-    expect(leituras).toBe(0); // a resposta do POST já estava no cache
+    await waitFor(() => expect(leituras).toBe(1));
   });
 
   it('deve enviar UMA só vez e desabilitar os botões enquanto envia (duplo clique)', async () => {
@@ -402,7 +422,12 @@ describe('iniciar a tentativa', () => {
     ).not.toBeInTheDocument();
     await usuario.click(retomar);
 
-    expect(await screen.findByText(textos.tentativa.id(uuid(9)))).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: textos.tentativa.tituloDaQuestao(1, 2),
+      }),
+    ).toBeVisible();
   });
 
   it('deve mostrar o aviso do 409 sem o botão Retomar quando o tentativaId não veio como UUID', async () => {
@@ -506,7 +531,12 @@ describe('iniciar a tentativa', () => {
 
     await usuarioDigitando().click(botaoIniciar(1));
 
-    expect(await screen.findByText(textos.tentativa.id(uuid(7)))).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: textos.tentativa.tituloDaQuestao(1, 2),
+      }),
+    ).toBeVisible();
     expect(pedidos).toBe(2);
     expect(chamadas.refresh).toBe(2);
   });
@@ -571,7 +601,12 @@ describe('rotas protegidas e o marcador', () => {
     await usuario.type(screen.getByLabelText(textos.entrar.senha), SENHA_FICTICIA);
     await usuario.click(screen.getByRole('button', { name: textos.entrar.enviar }));
 
-    expect(await screen.findByText(textos.tentativa.id(uuid(7)))).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: textos.tentativa.tituloDaQuestao(1, 2),
+      }),
+    ).toBeVisible();
   });
 
   it('deve mostrar "não encontrada" no 404 TENTATIVA_NAO_ENCONTRADA e dar o caminho de volta', async () => {
@@ -618,7 +653,12 @@ describe('rotas protegidas e o marcador', () => {
     await usuarioDigitando().click(
       within(alerta).getByRole('button', { name: textos.tentativa.tentarDeNovo }),
     );
-    expect(await screen.findByText(textos.tentativa.id(uuid(7)))).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: textos.tentativa.tituloDaQuestao(1, 2),
+      }),
+    ).toBeVisible();
   });
 
   it('deve tratar um id que não é UUID como página não encontrada, sem chamar a API', async () => {

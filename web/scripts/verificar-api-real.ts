@@ -13,6 +13,10 @@ import { baseUrlConfigurada, buscarTermosVigentes, criarCliente } from '../src/a
 import { semear, type Semente } from '../e2e/seed';
 import { ErroDaApi, tentativaIdDoErro } from '../src/api/erro';
 import { buscarPaginaDeProvas, buscarTentativa, iniciarTentativa } from '../src/provas/api';
+import { enviarResposta } from '../src/tentativa/envio';
+import type { FilaDeRespostas } from '../src/tentativa/FilaDeRespostas';
+import { criarFilaEmMemoria } from '../src/tentativa/filaEmMemoria';
+import { resultadoDoEnvio } from '../src/tentativa/resultadoDoEnvio';
 import { criarArmazenamento } from '../src/sessao/armazenamento';
 import { criarBloqueio } from '../src/sessao/bloqueio';
 import { criarCanal } from '../src/sessao/canal';
@@ -407,13 +411,17 @@ async function novoAluno(aba: ReturnType<typeof novaAba>) {
   return { email, senha, usuario };
 }
 
+/** UMA semente por rodada (a API recusa duas provas iguais): os grupos de passos a compartilham. */
+let sementeDaRodada: Promise<Semente> | null = null;
+const obterSemente = () => (sementeDaRodada ??= semear(BASE));
+
 describe('API real: provas, tentativas e troca de conta (fatia 3)', () => {
   const aluno = novaAba('banco-provas');
   let semente: Semente;
   let tentativaId = '';
 
   it('S1. semente fictícia criada pela API (matéria, subtópico, prova com 5 questões, gabarito, publicação, rascunho)', async () => {
-    semente = await semear(BASE);
+    semente = await obterSemente();
     expect(ehUuid(semente.provaId)).toBe(true);
     expect(ehUuid(semente.rascunhoId)).toBe(true);
     nota(
@@ -589,6 +597,297 @@ describe('API real: provas, tentativas e troca de conta (fatia 3)', () => {
     expect((await abaB.gerente.carregarUsuario()).id).toBe(contaB.usuario.id);
     nota(
       'A perdeu a sessão (aviso "outra-conta"); o registro do B não mudou; B segue logado com o próprio id',
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fatia 4b: responder (a camada de envio e o mapeador REAIS, com o IndexedDB em memória e a API de verdade).
+// NÃO usa o finalizar da tela (é a 4d): o cliente direto chama o finalizar UMA vez, só para provar o 409 de encerrada.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const CHAVES_RESPOSTA_DO_PUT = ['alternativa', 'questaoId', 'tempoGastoMs'];
+const LETRAS_ENVIADAS = ['A', 'B', 'C', 'D', null] as const;
+
+/** Espera (com limite) a fila deixar a questão no estado pedido. */
+function aguardarEstado(fila: FilaDeRespostas, questaoId: string, estado: string) {
+  return new Promise<void>((resolver, rejeitar) => {
+    const limite = setTimeout(() => {
+      parar();
+      rejeitar(
+        new Error(
+          `a questão não chegou a "${estado}" (está em "${fila.estadoDe(questaoId).estado}")`,
+        ),
+      );
+    }, 8000);
+    const parar = fila.ouvir(() => {
+      if (fila.estadoDe(questaoId).estado === estado) {
+        clearTimeout(limite);
+        parar();
+        resolver();
+      }
+    });
+    if (fila.estadoDe(questaoId).estado === estado) {
+      clearTimeout(limite);
+      parar();
+      resolver();
+    }
+  });
+}
+
+/** Guarda o corpo bruto de todo PUT que sair pelo fetch, para conferir as chaves EXATAS do que foi enviado. */
+function gravarCorposDePut() {
+  const original = globalThis.fetch;
+  const corpos: string[] = [];
+  globalThis.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    if (entrada instanceof Request && entrada.method === 'PUT')
+      corpos.push(await entrada.clone().text());
+    return original(entrada, init);
+  };
+  return {
+    corpos,
+    parar: () => {
+      globalThis.fetch = original;
+    },
+  };
+}
+
+describe('API real: responder com a camada de envio da 4b (fatia 4b)', () => {
+  const abaDoAluno = novaAba('banco-responder');
+  let semente: Semente;
+  let contaId = '';
+  let tentativaId = '';
+  let questoes: string[] = [];
+
+  function novaFila(aba: ReturnType<typeof novaAba>) {
+    return criarFilaEmMemoria({
+      contaId,
+      tentativaId,
+      contaAtual: aba.gerente.contaAtual,
+      enviar: (questaoId, alternativa) =>
+        enviarResposta(aba.api, tentativaId, questaoId, alternativa),
+    });
+  }
+
+  it('R1. semente, aluno e tentativa iniciada; GET traz 5 questões e nenhuma resposta', async () => {
+    semente = await obterSemente();
+    const { usuario } = await novoAluno(abaDoAluno);
+    contaId = usuario.id;
+    const tentativa = await iniciarTentativa(abaDoAluno.api, semente.provaId);
+    tentativaId = tentativa.id;
+    const lida = await buscarTentativa(abaDoAluno.api, tentativaId);
+    questoes = [...lida.questoes].sort((a, b) => a.ordem - b.ordem).map((q) => q.questaoId);
+    expect(questoes).toHaveLength(semente.quantidadeDeQuestoes);
+    expect(lida.respostas).toEqual([]);
+    nota('201 e GET: 5 questões, respostas[] vazio');
+  });
+
+  it('R2. responder as 5 questões pela fila (A, B, C, D e uma em branco): todas chegam a "salva" e o corpo do PUT tem SÓ a alternativa', async () => {
+    const gravador = gravarCorposDePut();
+    try {
+      const fila = novaFila(abaDoAluno);
+      LETRAS_ENVIADAS.forEach((letra, n) => fila.registrar(questoes[n] as string, letra));
+      for (const q of questoes) await aguardarEstado(fila, q, 'salva');
+
+      expect(gravador.corpos).toHaveLength(5);
+      for (const corpo of gravador.corpos) {
+        expect(Object.keys(JSON.parse(corpo) as object)).toEqual(['alternativa']); // sem tempoGastoMs (Q10)
+      }
+      expect(
+        gravador.corpos
+          .map((c) => (JSON.parse(c) as { alternativa: string | null }).alternativa)
+          .sort(),
+      ).toEqual(['A', 'B', 'C', 'D', null].sort((a, b) => String(a).localeCompare(String(b))));
+      expect(fila.pendentes()).toEqual([]);
+      fila.descarregar();
+      nota(
+        '5 PUT pela fila; todas "salva"; corpo = {"alternativa"} e nada mais (sem tempoGastoMs)',
+      );
+    } finally {
+      gravador.parar();
+    }
+  });
+
+  it('R3. a resposta do PUT tem só as chaves do tipo gerado (sem gabarito, explicação nem "correta"); repetir é idempotente', async () => {
+    const primeira = await enviarResposta(abaDoAluno.api, tentativaId, questoes[0] as string, 'A');
+    const repetida = await enviarResposta(abaDoAluno.api, tentativaId, questoes[0] as string, 'A');
+
+    for (const resposta of [primeira, repetida]) {
+      expect(
+        destoa(resposta as unknown as Record<string, unknown>, CHAVES_RESPOSTA_DO_PUT, {
+          alternativa: (v) => v === 'A',
+          questaoId: (v) => v === questoes[0],
+          tempoGastoMs: (v) => v === null, // nunca enviamos o tempo
+        }),
+      ).toEqual([]);
+      expect(JSON.stringify(resposta)).not.toMatch(/gabarito|explicacao|correta/i);
+    }
+    expect(repetida).toEqual(primeira);
+    expect(resultadoDoEnvio(primeira)).toEqual({ tipo: 'salva' });
+    nota('200 com as 3 chaves do tipo; repetir devolve o MESMO (idempotente); nada de gabarito');
+  });
+
+  it('R4. letra inválida: 400 (mapeador: rejeitada); questão inexistente: 404 QUESTAO_NAO_ENCONTRADA; tentativa inexistente: 404 TENTATIVA_NAO_ENCONTRADA', async () => {
+    const invalida = await enviarResposta(
+      abaDoAluno.api,
+      tentativaId,
+      questoes[0] as string,
+      'Z',
+    ).catch((e: unknown) => e);
+    expect(invalida).toBeInstanceOf(ErroDaApi);
+    expect((invalida as ErroDaApi).status).toBe(400);
+    expect(resultadoDoEnvio(invalida)).toMatchObject({ tipo: 'rejeitada' });
+
+    const semQuestao = await enviarResposta(
+      abaDoAluno.api,
+      tentativaId,
+      '00000000-0000-4000-8000-000000000000',
+      'A',
+    ).catch((e: unknown) => e);
+    expect((semQuestao as ErroDaApi).status).toBe(404);
+    expect((semQuestao as ErroDaApi).codigo).toBe('QUESTAO_NAO_ENCONTRADA');
+    expect(resultadoDoEnvio(semQuestao)).toEqual({ tipo: 'questaoDesconhecida' });
+
+    const semTentativa = await enviarResposta(
+      abaDoAluno.api,
+      '00000000-0000-4000-8000-000000000000',
+      questoes[0] as string,
+      'A',
+    ).catch((e: unknown) => e);
+    expect((semTentativa as ErroDaApi).status).toBe(404);
+    expect((semTentativa as ErroDaApi).codigo).toBe('TENTATIVA_NAO_ENCONTRADA');
+    expect(resultadoDoEnvio(semTentativa)).toEqual({ tipo: 'tentativaDesconhecida' });
+    nota(
+      '400 (letra Z) -> rejeitada; 404 QUESTAO_NAO_ENCONTRADA; 404 TENTATIVA_NAO_ENCONTRADA: o mapeador acertou os três',
+    );
+  });
+
+  it('R5. a restauração: o GET devolve em respostas[] o que foi enviado, e a fila nova restaura sem enviar nada', async () => {
+    const lida = await buscarTentativa(abaDoAluno.api, tentativaId);
+
+    expect(lida.respostas).toHaveLength(5);
+    const porQuestao = new Map(lida.respostas.map((r) => [r.questaoId, r]));
+    LETRAS_ENVIADAS.forEach((letra, n) => {
+      expect(porQuestao.get(questoes[n] as string)?.alternativa).toBe(letra);
+    });
+    for (const resposta of lida.respostas) {
+      expect(
+        destoa(resposta as unknown as Record<string, unknown>, CHAVES_RESPOSTA_DO_PUT, {}),
+      ).toEqual([]);
+      expect(resposta.tempoGastoMs).toBeNull();
+    }
+    const gravador = gravarCorposDePut();
+    try {
+      const fila = novaFila(abaDoAluno);
+      fila.restaurar(
+        lida.respostas.map(({ questaoId, alternativa }) => ({ questaoId, alternativa })),
+      );
+      LETRAS_ENVIADAS.forEach((letra, n) => {
+        expect(fila.estadoDe(questoes[n] as string)).toMatchObject({
+          estado: 'salva',
+          escolha: letra,
+        });
+      });
+      expect(gravador.corpos).toHaveLength(0);
+      expect(fila.temEscolhaLocal()).toBe(false);
+      fila.descarregar();
+    } finally {
+      gravador.parar();
+    }
+    nota(
+      'respostas[] = A, B, C, D, em branco; tempoGastoMs nulo em todas; a restauração não envia nada',
+    );
+  });
+
+  it('R6. coalescência: duas escolhas seguidas na MESMA questão; vale a última e o servidor termina com ela', async () => {
+    const gravador = gravarCorposDePut();
+    try {
+      const fila = novaFila(abaDoAluno);
+      const q = questoes[1] as string;
+
+      fila.registrar(q, 'C');
+      fila.registrar(q, 'E');
+      await aguardarEstado(fila, q, 'salva');
+
+      expect(fila.estadoDe(q)).toMatchObject({ estado: 'salva', escolha: 'E' });
+      const enviados = gravador.corpos.map(
+        (c) => (JSON.parse(c) as { alternativa: string }).alternativa,
+      );
+      expect(enviados).toEqual(['C', 'E']); // uma requisição em voo por vez: a segunda sai depois da primeira
+      const lida = await buscarTentativa(abaDoAluno.api, tentativaId);
+      expect(lida.respostas.find((r) => r.questaoId === q)?.alternativa).toBe('E');
+      fila.descarregar();
+      nota('C e depois E na mesma questão: saíram em ordem, uma por vez, e o servidor ficou com E');
+    } finally {
+      gravador.parar();
+    }
+  });
+
+  it('R7. troca de conta no meio da prova: depois de o aluno B entrar, a fila da aba do A NÃO envia mais nada', async () => {
+    const abaA = novaAba('banco-troca-prova');
+    const contaA = await novoAluno(abaA);
+    const tentativaDeA = await iniciarTentativa(abaA.api, semente.provaId);
+    const ids = [...tentativaDeA.questoes]
+      .sort((a, b) => a.ordem - b.ordem)
+      .map((q) => q.questaoId);
+    const fila = criarFilaEmMemoria({
+      contaId: contaA.usuario.id,
+      tentativaId: tentativaDeA.id,
+      contaAtual: abaA.gerente.contaAtual,
+      enviar: (q, a) => enviarResposta(abaA.api, tentativaDeA.id, q, a),
+    });
+    const motivosA: string[] = [];
+    abaA.gerente.aoEncerrar((m) => motivosA.push(m));
+    fila.registrar(ids[0] as string, 'A');
+    await aguardarEstado(fila, ids[0] as string, 'salva');
+
+    const abaB = novaAba('banco-troca-prova'); // mesmo banco e canal: duas abas do mesmo navegador
+    await novoAluno(abaB);
+    await vi.waitFor(() => expect(motivosA).toEqual(['outra-conta']));
+    const gravador = gravarCorposDePut();
+    try {
+      fila.registrar(ids[1] as string, 'B'); // o aluno A ainda toca na tela velha
+
+      await new Promise((resolver) => setTimeout(resolver, 300));
+      expect(gravador.corpos).toHaveLength(0); // nada saiu com a sessão do B
+      expect(fila.pendentes()).toEqual([]);
+    } finally {
+      gravador.parar();
+    }
+    const doA = await buscarTentativa(abaB.api, tentativaDeA.id).catch((e: unknown) => e);
+    expect((doA as ErroDaApi).status).toBe(404); // e o B nem enxerga a tentativa do A (D195)
+    nota('depois da troca, nenhum PUT saiu; o B recebe 404 na tentativa do A');
+  });
+
+  it('R8. 409 TENTATIVA_ENCERRADA com motivo real: o finalizar vem do cliente direto (SÓ para provar o 409; a tela não finaliza)', async () => {
+    const abaB = novaAba('banco-encerrada');
+    const contaB = await novoAluno(abaB);
+    const tentativa = await iniciarTentativa(abaB.api, semente.provaId);
+    const ids = [...tentativa.questoes].sort((a, b) => a.ordem - b.ordem).map((q) => q.questaoId);
+    const encerrada = await abaB.api.POST('/api/v1/tentativas/{id}/finalizar', {
+      params: { path: { id: tentativa.id } },
+    });
+    expect(encerrada.response.status).toBe(200);
+    const fila = criarFilaEmMemoria({
+      contaId: contaB.usuario.id,
+      tentativaId: tentativa.id,
+      contaAtual: abaB.gerente.contaAtual,
+      enviar: (q, a) => enviarResposta(abaB.api, tentativa.id, q, a),
+    });
+
+    fila.registrar(ids[0] as string, 'A');
+    await aguardarEstado(fila, ids[0] as string, 'naoContada');
+
+    expect(fila.encerramento()).toEqual({ motivo: 'FINALIZADA' });
+    expect(fila.estadoDe(ids[0] as string)).toMatchObject({ motivoDoEncerramento: 'FINALIZADA' });
+    const direto = await enviarResposta(abaB.api, tentativa.id, ids[1] as string, 'B').catch(
+      (e: unknown) => e,
+    );
+    expect((direto as ErroDaApi).status).toBe(409);
+    expect((direto as ErroDaApi).codigo).toBe('TENTATIVA_ENCERRADA');
+    expect((direto as ErroDaApi).detalhes.motivo).toBe('FINALIZADA');
+    nota(
+      '409 TENTATIVA_ENCERRADA com detalhes.motivo FINALIZADA; a fila travou e marcou "não contada"',
     );
   });
 });
