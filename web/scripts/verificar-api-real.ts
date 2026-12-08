@@ -10,11 +10,12 @@
 // de verdade, o IndexedDB real e o BroadcastChannel entre abas de verdade.
 import { describe, expect, it, vi } from 'vitest';
 import { baseUrlConfigurada, buscarTermosVigentes, criarCliente } from '../src/api/cliente';
-import { semear, type Semente } from '../e2e/seed';
+import { GABARITO_DA_SEMENTE, semear, type Semente } from '../e2e/seed';
 import { criarRelogioDoServidor, type RelogioDoServidor } from '../src/relogio/relogioDoServidor';
 import { ErroDaApi, tentativaIdDoErro } from '../src/api/erro';
 import { buscarPaginaDeProvas, buscarTentativa, iniciarTentativa } from '../src/provas/api';
 import { conferirTentativa, enviarFinalizar, enviarResposta } from '../src/tentativa/envio';
+import { aindaAdotaveis, compararComOServidor } from '../src/tentativa/conferencia';
 import { criarFimDoTempo } from '../src/tentativa/fimDoTempo';
 import { criarFinalizador } from '../src/tentativa/finalizar';
 import type { FilaDeRespostas } from '../src/tentativa/FilaDeRespostas';
@@ -1199,4 +1200,273 @@ describe('API real: o relógio e o fim do tempo com a prova curta (fatia 4c)', (
       gravador.parar();
     }
   }, 150_000);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fatia 4d: o botão "Finalizar prova", a conferência com o servidor, a tela final e o relógio B, com os módulos REAIS.
+// O esperado (acertos, erros, em branco) sai das respostas e do gabarito CONHECIDO da semente, nunca da rota /resultado.
+// ---------------------------------------------------------------------------------------------------------------------
+
+async function prepararNaProva(banco: string, provaId: string, relogio?: RelogioDoServidor) {
+  const aba = novaAba(banco, relogio);
+  const { usuario } = await novoAluno(aba);
+  const tentativa = await iniciarTentativa(aba.api, provaId);
+  const ids = [...tentativa.questoes].sort((a, b) => a.ordem - b.ordem).map((q) => q.questaoId);
+  return {
+    aba,
+    contaId: usuario.id,
+    tentativaId: tentativa.id,
+    prazoMs: Date.parse(tentativa.prazoEm),
+    iniciouEm: Date.now(),
+    ids,
+  };
+}
+
+/** O que o servidor deve devolver: acertos, erros e em branco, pelas letras escolhidas (`undefined` = sem resposta) e o gabarito. */
+function esperado(escolhas: readonly (string | null | undefined)[]) {
+  let acertos = 0;
+  let erros = 0;
+  let emBranco = 0;
+  escolhas.forEach((escolha, indice) => {
+    if (escolha === undefined || escolha === null) emBranco += 1;
+    else if (escolha === GABARITO_DA_SEMENTE[indice]) acertos += 1;
+    else erros += 1;
+  });
+  return { nota: acertos, total: escolhas.length, acertos, erros, emBranco };
+}
+
+const CHAVES_DO_FINALIZAR = [
+  'acertos',
+  'emBranco',
+  'erros',
+  'finalizadaEm',
+  'id',
+  'nota',
+  'status',
+  'total',
+];
+
+function montarBotao(
+  p: Preparada,
+  relogio: RelogioDoServidor,
+  enviar?: (questaoId: string, alternativa: string | null) => Promise<unknown>,
+) {
+  const fila = criarFilaEmMemoria({
+    contaId: p.contaId,
+    tentativaId: p.tentativaId,
+    contaAtual: p.aba.gerente.contaAtual,
+    enviar: enviar ?? ((q, a) => enviarResposta(p.aba.api, p.tentativaId, q, a)),
+  });
+  const terminou: (string | null)[] = [];
+  const fim = criarFimDoTempo({
+    relogio,
+    fila,
+    conferir: (sinal) => conferirTentativa(p.aba.api, relogio, p.tentativaId, sinal),
+    finalizador: criarFinalizador({
+      contaId: p.contaId,
+      contaAtual: p.aba.gerente.contaAtual,
+      enviar: () => enviarFinalizar(p.aba.api, p.tentativaId),
+    }),
+    aoTerminar: (motivo) => {
+      terminou.push(motivo);
+      fila.encerrar(motivo);
+    },
+  });
+  return { fila, fim, terminou };
+}
+
+/** A conferência da confirmação: GET real e comparação com o que a tela tem como salvo. */
+async function conferirComoATela(p: Preparada, fila: FilaDeRespostas) {
+  const { tentativa } = await conferirTentativa(
+    p.aba.api,
+    p.aba.gerente.relogio,
+    p.tentativaId,
+    AbortSignal.timeout(2000),
+  );
+  return compararComOServidor(
+    fila,
+    p.ids,
+    tentativa.respostas.map(({ questaoId, alternativa }) => ({ questaoId, alternativa })),
+  );
+}
+
+describe('API real: finalizar pelo botão, conferência, tela final e relógio B (fatia 4d)', () => {
+  it('R1 a R6. caminho do botão (FINALIZADA e EXPIRADA), outra aba, GET de encerrada, relógio sem Date e corpos', async () => {
+    const gravador = gravarTrafego();
+    try {
+      const semente = await obterSemente();
+
+      // R1: prova principal (30 min): responde algumas, deixa outras em branco, confere, confirma, finaliza.
+      const p1 = await prepararNaProva('banco-4d-1', semente.provaId);
+      const b1 = montarBotao(p1, p1.aba.gerente.relogio);
+      const escolhas1 = ['B', 'A', 'A', null, undefined] as const; // 1 certa, 1 errada, 1 certa, 1 em branco, 1 sem resposta
+      for (const [i, escolha] of escolhas1.entries()) {
+        if (escolha === undefined) continue;
+        b1.fila.registrar(p1.ids[i] as string, escolha);
+        await aguardarEstado(b1.fila, p1.ids[i] as string, 'salva');
+      }
+      const diferenciasR1 = await conferirComoATela(p1, b1.fila);
+      expect(diferenciasR1).toEqual([]); // tela e servidor concordam
+      await b1.fim.finalizarAgora();
+      const estadoR1 = b1.fim.estado();
+      expect(estadoR1.fase).toBe('terminou');
+      expect(estadoR1.origem).toBe('aluno');
+      expect(estadoR1.resultado?.motivo).toBe('FINALIZADA');
+      expect(estadoR1.resultado?.nota).toEqual(esperado(escolhas1));
+      const finalizar1 = gravador.trafego.find(
+        (x) => x.caminho.endsWith('/finalizar') && x.caminho.includes(p1.tentativaId),
+      );
+      const corpoReal1 = JSON.parse(finalizar1?.corpoRecebido ?? '{}') as Record<string, unknown>;
+      expect(Object.keys(corpoReal1).sort()).toEqual(CHAVES_DO_FINALIZAR); // o corpo real tem EXATAMENTE as chaves do tipo gerado
+      expect(estadoR1.resultado?.nota).toEqual({
+        nota: corpoReal1.nota,
+        total: corpoReal1.total,
+        acertos: corpoReal1.acertos,
+        erros: corpoReal1.erros,
+        emBranco: corpoReal1.emBranco,
+      });
+      nota(
+        `R1: botão -> conferência sem diferença -> travar -> enviar -> finalizar = 200 FINALIZADA; nota ${estadoR1.resultado?.nota?.nota}, total ${estadoR1.resultado?.nota?.total}, acertos ${estadoR1.resultado?.nota?.acertos}, erros ${estadoR1.resultado?.nota?.erros}, em branco ${estadoR1.resultado?.nota?.emBranco} (esperado pelo gabarito conhecido da semente: igual)`,
+      );
+
+      // R4: o GET da tentativa já encerrada (a mesma de R1): quais campos o esquema real traz.
+      const lida = (await buscarTentativa(p1.aba.api, p1.tentativaId)) as unknown as Record<
+        string,
+        unknown
+      >;
+      const chavesDoGet = Object.keys(lida).sort();
+      expect(lida.status).toBe('FINALIZADA');
+      expect(lida.nota).toBe(esperado(escolhas1).nota);
+      for (const ausente of ['total', 'acertos', 'erros', 'emBranco'])
+        expect(chavesDoGet).not.toContain(ausente);
+      nota(
+        `R4: GET de tentativa encerrada traz [${chavesDoGet.join(', ')}]: tem nota (${String(lida.nota)}) mas NÃO tem total, acertos, erros nem emBranco; a tela final da 2.5 NÃO se aplica (fica o aviso "já terminou")`,
+      );
+
+      // R2: "outra aba": uma resposta muda por trás da tela; a conferência acusa; "Ver o que está salvo" adota; a nota bate.
+      const p2 = await prepararNaProva('banco-4d-2', semente.provaId);
+      const b2 = montarBotao(p2, p2.aba.gerente.relogio);
+      b2.fila.registrar(p2.ids[0] as string, 'B');
+      await aguardarEstado(b2.fila, p2.ids[0] as string, 'salva');
+      b2.fila.registrar(p2.ids[1] as string, 'C');
+      await aguardarEstado(b2.fila, p2.ids[1] as string, 'salva');
+      await enviarResposta(p2.aba.api, p2.tentativaId, p2.ids[0] as string, 'D'); // por trás da tela
+      const diferencas2 = await conferirComoATela(p2, b2.fila);
+      expect(diferencas2).toEqual([{ questaoId: p2.ids[0], doServidor: 'D', daTela: 'B' }]);
+      expect(aindaAdotaveis(b2.fila, diferencas2)).toEqual(diferencas2);
+      b2.fila.adotarDoServidor(
+        diferencas2.map(({ questaoId, doServidor }) => ({ questaoId, alternativa: doServidor })),
+      );
+      expect(b2.fila.estadoDe(p2.ids[0] as string)).toMatchObject({
+        estado: 'salva',
+        escolha: 'D',
+      });
+      expect(await conferirComoATela(p2, b2.fila)).toEqual([]); // depois de adotar, tela e servidor concordam
+      await b2.fim.finalizarAgora();
+      const estadoR2 = b2.fim.estado();
+      expect(estadoR2.resultado?.nota).toEqual(
+        esperado(['D', 'C', undefined, undefined, undefined]),
+      ); // Q1 'D' (errada: certa é B), Q2 'C' (certa)
+      expect(estadoR2.resultado?.nota).toMatchObject({ acertos: 1, erros: 1, emBranco: 3 });
+      nota(
+        `R2: outra aba mudou a questão 1 (B -> D) por PUT; a conferência acusou a diferença, "Ver o que está salvo" adotou o do servidor e o finalizar devolveu acertos ${estadoR2.resultado?.nota?.acertos}, erros ${estadoR2.resultado?.nota?.erros}, em branco ${estadoR2.resultado?.nota?.emBranco} (bate com o servidor)`,
+      );
+
+      // R3: EXPIRADA pelo caminho do botão (prova curta de 1 min): o prazo passa; um PUT atrasado vira "não contada".
+      const p3 = await prepararNaProva('banco-4d-3', semente.provaCurtaId);
+      let soltar: () => void = () => undefined;
+      const portao = new Promise<void>((resolver) => {
+        soltar = resolver;
+      });
+      const b3 = montarBotao(p3, p3.aba.gerente.relogio, async (q, a) => {
+        if (q === p3.ids[1]) await portao; // a questão 2 só sai DEPOIS do finalizar (a resposta que "demorou")
+        return enviarResposta(p3.aba.api, p3.tentativaId, q, a);
+      });
+      b3.fila.registrar(p3.ids[0] as string, 'B');
+      await aguardarEstado(b3.fila, p3.ids[0] as string, 'salva');
+      b3.fila.registrar(p3.ids[1] as string, 'C'); // fica em envio, retida
+      await dormirAte(p3.prazoMs + 3500); // passa o prazo e a tolerância de 3 s do servidor
+      await b3.fim.finalizarAgora();
+      const estadoR3 = b3.fim.estado();
+      expect(estadoR3.fase).toBe('terminou');
+      expect(estadoR3.resultado?.motivo).toBe('EXPIRADA');
+      expect(estadoR3.resultado?.nota).toEqual({
+        nota: 1,
+        total: 3,
+        acertos: 1,
+        erros: 0,
+        emBranco: 2,
+      });
+      soltar(); // o PUT atrasado sai agora: o servidor recusa (409 EXPIRADA) e a fila o marca "não contada"
+      await aguardarEstado(b3.fila, p3.ids[1] as string, 'naoContada');
+      const aposR3 = await buscarTentativa(p3.aba.api, p3.tentativaId);
+      expect(aposR3.status).toBe('EXPIRADA');
+      expect(aposR3.respostas.map((r) => r.questaoId)).toEqual([p3.ids[0]]); // só a da questão 1 foi salva
+      nota(
+        `R3: finalizar depois do prazo + 3 s pelo botão = 200 status EXPIRADA, nota ${estadoR3.resultado?.nota?.nota} de ${estadoR3.resultado?.nota?.total} (só o que foi salvo); o PUT atrasado da questão 2 virou "não contada" e o servidor guardou só 1 resposta`,
+      );
+
+      // R5: relógio B: sem o cabeçalho Date nas respostas, o contador (só com tempoRestanteSegundos) nunca passa do verdadeiro.
+      const comDate = globalThis.fetch;
+      globalThis.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
+        const resposta = await comDate(entrada, init);
+        const cabecalhos = new Headers(resposta.headers);
+        cabecalhos.delete('Date');
+        return new Response(await resposta.arrayBuffer(), {
+          status: resposta.status,
+          statusText: resposta.statusText,
+          headers: cabecalhos,
+        });
+      };
+      try {
+        const { relogio: relogioB } = relogioComDesvio();
+        const aba5 = novaAba('banco-4d-5', relogioB);
+        await novoAluno(aba5);
+        const t5 = await iniciarTentativa(aba5.api, semente.provaId); // o POST traz tempoRestanteSegundos
+        const prazo5 = Date.parse(t5.prazoEm);
+        const inicio5 = Date.now();
+        await dormir(80);
+        const folgas: number[] = [];
+        for (const depois of [100, 600, 1700, 3200, 6500]) {
+          await dormirAte(inicio5 + depois);
+          await buscarTentativa(aba5.api, t5.id);
+          await dormir(80); // o corpo é lido de uma cópia, de forma assíncrona
+          const verdadeiro = prazo5 - Date.now();
+          const estimado = relogioB.restanteMinimoMs(prazo5, t5.id) as number;
+          expect(estimado, 'o relógio B tem de ter uma amostra mesmo sem Date').not.toBeNull();
+          expect(estimado).toBeLessThanOrEqual(verdadeiro + 1); // NUNCA mostra mais do que o verdadeiro
+          folgas.push(verdadeiro - estimado);
+        }
+        expect(relogioB.amostras().every((a) => a.dataDoServidorMs === null)).toBe(true);
+        expect(Math.max(...folgas)).toBeLessThan(2500);
+        nota(
+          `R5: sem Date em NENHUMA resposta, o relógio B ficou sempre abaixo do verdadeiro; folga observada ${Math.round(Math.min(...folgas))} a ${Math.round(Math.max(...folgas))} ms (o servidor arredonda para baixo, até 1000 ms, mais a latência)`,
+        );
+      } finally {
+        globalThis.fetch = comDate;
+      }
+
+      // R6: corpos: PUT só com `alternativa`, finalizar sem corpo, nenhum tempoGastoMs, nada de gabarito/explicacao/correta.
+      const puts = gravador.trafego.filter((x) => x.metodo === 'PUT');
+      const finalizacoes = gravador.trafego.filter((x) => x.caminho.endsWith('/finalizar'));
+      expect(puts.length).toBeGreaterThanOrEqual(5);
+      expect(finalizacoes.length).toBeGreaterThanOrEqual(3);
+      for (const x of puts)
+        expect(Object.keys(JSON.parse(x.corpoEnviado) as object)).toEqual(['alternativa']);
+      for (const x of finalizacoes) expect(x.corpoEnviado).toBe('');
+      expect(JSON.stringify(gravador.trafego.map((x) => x.corpoEnviado))).not.toMatch(
+        /tempoGastoMs/i,
+      );
+      for (const x of gravador.trafego)
+        expect(x.corpoRecebido, `${x.metodo} ${x.caminho}`).not.toMatch(
+          /gabarito|explicacao|correta/i,
+        );
+      expect(gravador.trafego.some((x) => /\/resultado$/.test(x.caminho))).toBe(false);
+      nota(
+        `R6: ${puts.length} PUT (corpo só com "alternativa"), ${finalizacoes.length} finalizar (sem corpo), nenhum tempoGastoMs; ${gravador.trafego.length} respostas das rotas de tentativa sem gabarito, explicação nem "correta"; nenhuma chamada a /resultado`,
+      );
+    } finally {
+      gravador.parar();
+    }
+  }, 200_000);
 });
