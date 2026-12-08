@@ -11,7 +11,8 @@
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
 import { baseUrlConfigurada, buscarTermosVigentes, criarCliente } from '../src/api/cliente';
-import { GABARITO_DA_SEMENTE, semear, type Semente } from '../e2e/seed';
+import { GABARITO_DA_SEMENTE, type Semente } from '../e2e/seed';
+import { obterSementeCompartilhada } from './semente-da-rodada';
 import { criarRelogioDoServidor, type RelogioDoServidor } from '../src/relogio/relogioDoServidor';
 import { ErroDaApi, tentativaIdDoErro } from '../src/api/erro';
 import { buscarPaginaDeProvas, buscarTentativa, iniciarTentativa } from '../src/provas/api';
@@ -422,7 +423,7 @@ async function novoAluno(aba: ReturnType<typeof novaAba>) {
 
 /** UMA semente por rodada (a API recusa duas provas iguais): os grupos de passos a compartilham. */
 let sementeDaRodada: Promise<Semente> | null = null;
-const obterSemente = () => (sementeDaRodada ??= semear(BASE));
+const obterSemente = () => (sementeDaRodada ??= obterSementeCompartilhada(BASE));
 
 describe('API real: provas, tentativas e troca de conta (fatia 3)', () => {
   const aluno = novaAba('banco-provas');
