@@ -6,6 +6,7 @@ import {
   criarArmazenamentoDaFilaEmMemoria,
   type ArmazenamentoDaFila,
 } from '../fila/armazenamentoDaFila';
+import { gravarTodosOsLotes } from '../fila/lotesEmAberto';
 import { TEMPOS_PADRAO, type TemposDaFila } from '../fila/persistenciaDaFila';
 import type { Armazenamento } from './armazenamento';
 import type { Bloqueio, Gerenciador } from './bloqueio';
@@ -122,6 +123,8 @@ export function criarGerente({
    */
   let encerrada = false;
   let renovacaoEmVoo: Promise<ResultadoDaRenovacao> | null = null;
+  /** A limpeza da abertura do app já rodou nesta carga de página. */
+  let aberturaLimpa = false;
   const ouvintes = new Set<(motivo: MotivoDoEncerramento) => void>();
 
   function avisarOuvintes(motivo: MotivoDoEncerramento) {
@@ -286,6 +289,13 @@ export function criarGerente({
         throw erroDaResposta(perfil.error, perfil.response);
       }
       contaDaAba = perfil.data.id;
+      // OUTRA conta entra (D274): a fila e as marcas de TODAS as outras contas são apagadas ANTES de qualquer leitura da fila pela
+      // nova conta (as telas só leem depois do login). Falha do disco não bloqueia o login: o carregamento trata o resto como lixo.
+      try {
+        await armazenamentoDaFila.apagarDeOutrasContas(perfil.data.id);
+      } catch {
+        // sem disco: nada a apagar (a fila ficaria só em memória de qualquer jeito)
+      }
       await armazenamento.gravarSessao({
         refreshToken: tokens.refreshToken,
         atualizandoDesde: null,
@@ -446,6 +456,48 @@ export function criarGerente({
     temposDaFila,
     agora,
     gerenciadorDeProva,
+
+    /**
+     * Quantas respostas AINDA NÃO ENVIADAS (`pendente`, não as `naoContada`) a conta desta aba tem no disco, em todas as tentativas
+     * (D274). Antes de contar, manda gravar já o lote de toda fila aberta (melhor esforço). `null` se a leitura do disco falhar:
+     * o logout NÃO é bloqueado por isso.
+     */
+    async contarPendentesDaConta(): Promise<number | null> {
+      const conta = contaDaAba;
+      if (conta === null) return 0;
+      try {
+        await gravarTodosOsLotes();
+        return await armazenamentoDaFila.contarPendentesDaConta(conta);
+      } catch {
+        return null;
+      }
+    },
+
+    /** "Sair e perder" e o logout sem pendentes (D274): apaga a fila e as marcas da conta inteira. Falha do disco não impede o logout. */
+    async apagarFilaDaConta(): Promise<void> {
+      const conta = contaDaAba;
+      if (conta === null) return;
+      try {
+        await armazenamentoDaFila.apagarDaConta(conta);
+      } catch {
+        // apagou o que deu: o resto vence por validade
+      }
+    },
+
+    /**
+     * A limpeza da ABERTURA do app (D275), UMA vez por carga de página: apaga o vencido e o estragado; com sessão ativa apaga também o
+     * que é de conta diferente da desta aba; sem sessão (login) só o vencido. Falha do disco: segue em silêncio (memória e aviso
+     * são da tela da prova).
+     */
+    async limparNaAbertura(): Promise<void> {
+      if (aberturaLimpa) return;
+      aberturaLimpa = true;
+      try {
+        await armazenamentoDaFila.limparNaAbertura(agora(), contaDaAba);
+      } catch {
+        // sem disco: nada a limpar
+      }
+    },
 
     /** O id público da conta com que esta aba está logada (ou null). Não é segredo; a fila de respostas confere antes de enviar (D257). */
     contaAtual: (): string | null => contaDaAba,
