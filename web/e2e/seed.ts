@@ -51,7 +51,8 @@ function exigir(nome: string): string {
 
 /**
  * Cria a semente pela API: matéria, subtópico, uma prova com 5 questões (gabarito aplicado e prova publicada) e uma prova em
- * rascunho. Cada execução usa nomes novos (sufixo aleatório), então pode rodar de novo no mesmo banco.
+ * rascunho. Cada execução usa nomes novos e sorteia o ano e o semestre pelo sufixo aleatório: a API recusa (409) duas provas com
+ * a mesma banca, ano e semestre, então repetir a semente exige variar isso. Mesmo assim, o mais seguro é UMA semente por banco.
  */
 export async function semear(
   baseUrl: string,
@@ -110,8 +111,8 @@ export async function semear(
       body: {
         titulo: tituloDaProva,
         banca: 'Banca Fictícia',
-        ano: 2026,
-        semestre: 1,
+        ano: 2000 + (Number.parseInt(sufixo, 16) % 101),
+        semestre: 1 + (Number.parseInt(sufixo, 16) % 2),
         duracaoMinutos,
         quantidadeQuestoes: QUESTOES.length,
       },

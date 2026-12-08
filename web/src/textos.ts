@@ -92,6 +92,7 @@ export const textos = {
     retomar: 'Retomar',
     indisponivel: 'Esta prova não está mais disponível. A lista foi atualizada.',
     semAcesso: 'Esta conta não pode iniciar esta prova.',
+    tentativaSumiu: 'Não encontramos a tentativa que você estava fazendo.',
   },
   questao: {
     textoDeApoio: 'Texto de apoio',
@@ -112,15 +113,78 @@ export const textos = {
     },
   },
   tentativa: {
-    titulo: 'Tentativa iniciada',
-    id: (id: string) => `Código da tentativa: ${id}`,
-    prazo: (quando: string) => `Prazo para terminar: ${quando}`,
-    encerrada: 'Esta tentativa já terminou.',
-    proximaFatia: 'A tela da prova chega na próxima versão.',
-    carregando: 'Carregando a tentativa…',
+    titulo: 'Prova',
+    carregando: 'Carregando a prova…',
     naoEncontrada: 'Não encontramos esta tentativa.',
     tentarDeNovo: 'Tentar de novo',
     voltar: 'Voltar para as provas',
+    encerrada: 'Esta tentativa já terminou.',
+    tempoEsgotado: 'O tempo desta tentativa acabou. Só contam as respostas que chegaram a tempo.',
+    semQuestoes: 'Esta tentativa não tem questões.',
+    erroAoAtualizar: 'Não foi possível conferir as suas respostas com o servidor agora.',
+    questaoSumiu: 'Esta questão não faz mais parte desta tentativa.',
+    progresso: (numero: number, total: number) => `${numero} de ${total}`,
+    tituloDaQuestao: (numero: number, total: number) => `Questão ${numero} de ${total}`,
+    anterior: 'Anterior',
+    proxima: 'Próxima',
+    navegacao: 'Navegação entre as questões',
+    mapaNome: 'Mapa de questões',
+    mapaResumo: (respondidas: number, total: number) =>
+      `Mapa (${respondidas} de ${total} respondidas)`,
+    legenda:
+      '✓ respondida · ○ sem resposta · … enviando · ! erro no envio · ✗ não contada · ⚑ marcada para revisar',
+    deixarEmBranco: 'Deixar em branco',
+    marcarRevisar: 'Marcar para revisar',
+    desmarcarRevisar: 'Tirar a marca de revisão',
+    tentarAgora: 'Tentar agora',
+    espacoDoContador: 'Tempo restante',
+    semConexao: (n: number) =>
+      `Sem conexão: ${n} ${n === 1 ? 'resposta aguarda' : 'respostas aguardam'} envio.`,
+    estado: {
+      vazia: 'Sem resposta',
+      pendente: 'Aguardando envio…',
+      enviando: 'Enviando…',
+      salva: 'Resposta salva',
+      salvaEmBranco: 'Deixada em branco (salva)',
+      naoContadaDoTempo: 'Não foi contada: chegou depois do tempo.',
+      naoContadaEncerrada: 'Não foi contada: a tentativa já tinha terminado.',
+      reenviando: (segundos: number | null) =>
+        segundos === null ? 'Reenviando…' : `Reenviando… (em ${segundos} s)`,
+      limite: (segundos: number | null): string =>
+        segundos === null
+          ? `${textos.erros.limite} ${textos.erros.tenteDeNovo}`
+          : `${textos.erros.limite} ${textos.erros.esperar(segundos)} Reenviando sozinho.`,
+      ocupado: (segundos: number | null): string =>
+        segundos === null
+          ? `${textos.erros.ocupado} ${textos.erros.tenteDeNovo}`
+          : `${textos.erros.ocupado} ${textos.erros.esperar(segundos)} Reenviando sozinho.`,
+      rejeitada: 'Não foi possível salvar esta resposta (defeito do aplicativo). Tente de novo.',
+      permissao: 'Esta conta não pode responder nesta tentativa.',
+      sessao: 'A sua sessão terminou. Entre de novo.',
+      questao: 'Esta questão não faz mais parte desta tentativa.',
+    },
+    nomeNoMapa: {
+      vazia: 'sem resposta',
+      pendente: 'aguardando envio',
+      enviando: 'enviando',
+      salva: 'respondida',
+      salvaEmBranco: 'deixada em branco',
+      erro: 'com erro no envio',
+      naoContada: 'não contada',
+      marcada: 'marcada para revisar',
+    },
+    simbolo: {
+      vazia: '○',
+      pendente: '…',
+      enviando: '…',
+      salva: '✓',
+      salvaEmBranco: '✓',
+      erro: '!',
+      naoContada: '✗',
+      marcada: '⚑',
+    },
+    nomeDoItemDoMapa: (numero: number, estado: string, marcada: boolean) =>
+      `Questão ${numero}, ${estado}${marcada ? ', marcada para revisar' : ''}`,
   },
   sessao: {
     restaurando: 'Restaurando a sua sessão…',

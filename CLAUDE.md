@@ -162,6 +162,7 @@ Rodar de dentro de `etec/` (no PowerShell/cmd use `mvnw.cmd`):
 - Não antecipar escopo de outras tarefas.
 - Não alterar migrations antigas nem arquivos fora do escopo da tarefa.
 - Não commitar `target/` nem `HELP.md` (já no `.gitignore`).
+- **Busca de texto no repositório: SEMPRE `git grep`** (só arquivos versionados). NUNCA `grep -r`, `rg` sem restrição, `find ... -exec grep` nem varredura de pasta inteira: o `etec/config/application-local.yml` é ignorado pelo git, é do usuário e NUNCA deve ser lido nem impresso.
 - Ação irreversível (merge na `main`, deploy, mexer em infraestrutura) só com confirmação explícita do responsável; a confirmação de uma ação não vale para a próxima.
 
 ## 12. Git e CI
@@ -191,3 +192,5 @@ O front é um PWA React em `web/`, ao lado de `etec/` (monorepo). Estas regras v
 11. **Texto de questão:** só pelo conversor em `web/src/texto/` (componente `Texto`), e NUNCA por outra via: sem HTML cru, sem `innerHTML` e afins, sem analisador de HTML (guarda automática). A entrada é tratada como hostil (D250).
 12. **Imagens de questão:** só pelo componente `ImagemDaQuestao` e pelo pré-carregamento de `useImagensDaProva` (https, sem credenciais, nunca `alt` vazio, nunca bloqueia a questão; D251). Texto alternativo é bloqueio do beta.
 13. **Gabarito:** a tela da prova só conhece a questão pelo view-model de lista branca (`web/src/questao/paraTela.ts`) e nada sob ela importa o tipo do resultado nem chama `/resultado` (D252).
+14. **Respostas:** o PUT de resposta só sai pela camada de envio (`FilaDeRespostas`, `web/src/tentativa/`); a tela nunca chama a API direto. Sem `tempoGastoMs` até a decisão de LGPD (D24). Nada pendente de uma conta é enviado com a sessão de outra (D254, D257).
+15. **Correção na tela:** durante a prova nunca aparece "certa", "errada", gabarito nem explicação, nem o valor que o servidor devolve ao salvar como se fosse correção (D252, D255).

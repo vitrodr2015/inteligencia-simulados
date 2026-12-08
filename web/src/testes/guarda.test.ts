@@ -42,6 +42,16 @@ describe('guarda das regras do front', () => {
     });
   }
 
+  it('deve nao existir eval nem new Function no codigo-fonte do app (nada transforma texto em codigo)', () => {
+    const avaliacao = new RegExp(String.raw`\beval\s*\(`);
+    const construtor = new RegExp(String.raw`new\s+Function\b`);
+    const achados = Object.entries(fontes)
+      .filter(([, texto]) => avaliacao.test(texto) || construtor.test(texto))
+      .map(([arquivo]) => arquivo);
+
+    expect(achados).toEqual([]);
+  });
+
   it('deve nao existir srcdoc (qualquer caixa) no codigo-fonte de web/src', () => {
     const achados = Object.entries(fontes)
       .filter(([, texto]) => texto.toLowerCase().includes('src' + 'doc'))
@@ -60,9 +70,14 @@ describe('guarda das regras do front', () => {
     );
     expect(daProva.length).toBeGreaterThan(8); // a guarda não pode passar por não ver nada
 
-    const proibidos = ['/resultado', 'ResultadoResponse', 'ItemDoResultadoResponse'];
+    // O caminho da API ("/resultado" não seguido de letra: nomes como ./resultadoDoEnvio não contam) e os tipos do resultado.
+    const caminhoDoResultado = new RegExp(String.raw`/resultado(?![A-Za-z0-9_])`);
+    const tipos = ['ResultadoResponse', 'ItemDoResultadoResponse'];
     const achados = daProva
-      .filter(([, texto]) => proibidos.some((termo) => texto.includes(termo)))
+      .filter(
+        ([, texto]) =>
+          caminhoDoResultado.test(texto) || tipos.some((termo) => texto.includes(termo)),
+      )
       .map(([arquivo]) => arquivo);
 
     expect(achados).toEqual([]);

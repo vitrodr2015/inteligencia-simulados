@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { ErroDaApi, tentativaIdDoErro } from '../api/erro';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { mensagemGeral } from '../paginas/mensagens';
@@ -33,6 +33,9 @@ export function ListaDeProvas() {
   const { api } = useAutenticacao();
   const consultas = useQueryClient();
   const navegar = useNavigate();
+  const local = useLocation();
+  const tentativaSumiu =
+    (local.state as { aviso?: unknown } | null)?.aviso === 'tentativa-nao-encontrada';
   const trava = useRef(false);
   const [iniciandoId, setIniciandoId] = useState<string | null>(null);
   const [avisos, setAvisos] = useState<Record<string, Aviso>>({});
@@ -93,6 +96,7 @@ export function ListaDeProvas() {
   return (
     <section aria-labelledby="titulo-das-provas">
       <h2 id="titulo-das-provas">{textos.provas.titulo}</h2>
+      {tentativaSumiu && <p role="alert">{textos.provas.tentativaSumiu}</p>}
       {/* Região "viva": o leitor de tela anuncia o carregamento sem tirar o foco de onde está. */}
       <p role="status" aria-live="polite">
         {consulta.isPending
