@@ -201,7 +201,9 @@ function ProvaDaTentativa({
     prazoRef.current = Number.isFinite(prazo) ? prazo : null; // a validade dos registros do disco (prazoEm + 10 min)
     const encerrada = dados.status !== 'EM_ANDAMENTO';
     // O GET mostra a tentativa ENCERRADA: o que veio do disco não vale e nada é reenviado (D271).
-    if (encerrada) {
+    // Só o que VEIO DO DISCO é descartado: depois de a própria fila encerrar (200 do finalizar ou 409), o que ela gravou como
+    // `naoContada` fica até o aluno sair da tela final ou até a validade (D273).
+    if (encerrada && fila.encerramento() === null) {
       const ordem = [...dados.questoes].sort((a, b) => a.ordem - b.ordem).map((q) => q.questaoId);
       void fila.descartarEncerrada(ordem); // guarda em memória os NÚMEROS das questões descartadas (a 5c os usa)
     }
