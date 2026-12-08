@@ -32,6 +32,8 @@ export interface EstadoDoFim {
   readonly resultado: {
     readonly motivo: MotivoDeEncerramento | null;
     readonly nota: NotaDaTentativa | null;
+    /** O 200 do finalizar: a tela final aparece (com a nota, ou NEUTRA se a nota não veio, D267). */
+    readonly doFinalizar: boolean;
   } | null;
 }
 
@@ -74,8 +76,12 @@ export function criarFimDoTempo(opcoes: OpcoesDoFim) {
     for (const ouvinte of [...ouvintes]) ouvinte();
   }
 
-  function terminar(motivo: MotivoDeEncerramento | null, nota: NotaDaTentativa | null = null) {
-    mudar({ fase: 'terminou', motivoDaFalha: null, resultado: { motivo, nota } });
+  function terminar(
+    motivo: MotivoDeEncerramento | null,
+    nota: NotaDaTentativa | null = null,
+    doFinalizar = false,
+  ) {
+    mudar({ fase: 'terminou', motivoDaFalha: null, resultado: { motivo, nota, doFinalizar } });
     aoTerminar(motivo);
   }
 
@@ -84,7 +90,8 @@ export function criarFimDoTempo(opcoes: OpcoesDoFim) {
     mudar({ fase: 'enviando', motivoDaFalha: null });
     const resultado = await opcoes.finalizador.executar();
     if (descartado || resultado.tipo === 'parado') return;
-    if (resultado.tipo === 'terminou') terminar(resultado.motivo, resultado.nota);
+    if (resultado.tipo === 'terminou')
+      terminar(resultado.motivo, resultado.nota, resultado.doFinalizar);
     else mudar({ fase: 'falhou', motivoDaFalha: resultado.motivo });
   }
 

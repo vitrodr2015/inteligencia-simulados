@@ -126,10 +126,10 @@ export function TelaDaProva({ id }: { id: string }) {
       </>
     );
   }
-  // A TELA FINAL (D263) substitui a prova quando o servidor devolveu a lista branca do finalizar. Sem ela (GET do 0:00 que já viu a
-  // tentativa encerrada, ou 409), a prova segue à mostra com o aviso.
+  // A TELA FINAL (D263) substitui a prova quando o 200 do finalizar diz que a tentativa terminou: com a lista branca, ou NEUTRA, sem
+  // números, se ela não veio (D267). Sem o 200 (GET do 0:00 que já viu a tentativa encerrada, ou 409), a prova segue à mostra.
   const final = fim.estado();
-  if (final.fase === 'terminou' && final.resultado?.nota != null) {
+  if (final.fase === 'terminou' && final.resultado?.doFinalizar === true) {
     const naoContadas = [...dados.questoes]
       .sort((a, b) => a.ordem - b.ordem)
       .flatMap((questao, indice) =>

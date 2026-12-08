@@ -192,6 +192,10 @@ const passar = (ms: number) =>
 const regiaoDeAnuncios = () => document.querySelector('[data-anuncios-de-tempo]') as HTMLElement;
 const textoDoAnuncio = () => regiaoDeAnuncios().textContent ?? '';
 const contador = () => screen.getByRole('timer');
+/** A tela final NEUTRA (D267): o 200 do finalizar sem números (os desta base não trazem a contagem). */
+const telaFinalNeutra = () =>
+  screen.queryByRole('heading', { level: 1, name: textos.tentativa.final.tituloFinalizada }) !==
+    null && screen.queryByText(textos.tentativa.final.semNota) !== null;
 
 /** Abre a prova, espera o primeiro GET (a primeira amostra do relógio) e deixa o tique do contador rodar. */
 async function abrir(mundo: Mundo, configurar?: (s: ReturnType<typeof criarServidor>) => void) {
@@ -463,7 +467,7 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     await passar(250);
     await esperar(() => s.estado.finalizacoes === 1);
 
-    await esperar(() => temTexto(textos.tentativa.fim.terminou));
+    await esperar(telaFinalNeutra);
     expect(s.estado.gets).toBeGreaterThanOrEqual(3);
   });
 
@@ -472,10 +476,9 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     const { s } = await abrir(mundo);
 
     await chegarAoZero(mundo, 4000);
+    expect(regiaoDeAnuncios()?.textContent).not.toBe(textos.tentativa.fim.ajustou); // não ressincronizou
     await esperar(() => s.estado.finalizacoes === 1);
-
-    expect(textoDoAnuncio()).not.toBe(textos.tentativa.fim.ajustou);
-    await esperar(() => temTexto(textos.tentativa.fim.terminou));
+    await esperar(telaFinalNeutra);
   });
 
   it('(c) deve conferir, travar, enviar o pendente e finalizar UMA vez, nesta ordem', async () => {
@@ -507,9 +510,9 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     expect(depois.slice(0, 2)).toEqual(['GET', 'PUT']); // conferiu e reenviou o pendente ANTES de finalizar
     expect(depois.indexOf('FINALIZAR')).toBeGreaterThan(depois.indexOf('PUT'));
     expect(s.estado.finalizacoes).toBe(1);
-    expect(radios().every((r) => r.disabled)).toBe(true); // a entrada ficou travada
-    await esperar(() => temTexto(textos.tentativa.fim.terminou));
-    expect(screen.getByRole('alert')).toHaveTextContent(textos.tentativa.fim.terminou);
+    await esperar(telaFinalNeutra); // a entrada travada (radios desabilitados) é provada no teste de "enviando"; aqui a tela final substitui a prova
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByText(textos.tentativa.final.semNota)).toBeInTheDocument(); // D267: tela final neutra, sem números
   });
 
   it('(c) deve mostrar "Conferindo o tempo…" sem travar a prova e depois "Enviando sua prova…"', async () => {
@@ -545,7 +548,7 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     expect(radios().every((r) => r.disabled)).toBe(true);
     await esperar(() => porta !== null);
     (porta as unknown as () => void)();
-    await esperar(() => temTexto(textos.tentativa.fim.terminou));
+    await esperar(telaFinalNeutra);
   });
 
   it('(d) deve travar e finalizar quando o GET do 0:00 dá erro de rede', async () => {
@@ -556,7 +559,7 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     await chegarAoZero(mundo);
     await esperar(() => s.estado.finalizacoes === 1);
 
-    await esperar(() => temTexto(textos.tentativa.fim.terminou));
+    await esperar(telaFinalNeutra);
   });
 
   it('(d) deve abortar o GET aos 2 s (provavelmente offline) e seguir para travar e finalizar', async () => {
@@ -572,7 +575,7 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     await passar(1);
     await esperar(() => s.estado.finalizacoes === 1);
 
-    await esperar(() => temTexto(textos.tentativa.fim.terminou));
+    await esperar(telaFinalNeutra);
   });
 
   it.each(['EXPIRADA', 'FINALIZADA'])(
@@ -615,7 +618,7 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     fireEvent.click(botao);
     await esperar(() => s.estado.finalizacoes === 7);
 
-    await esperar(() => temTexto(textos.tentativa.fim.terminou));
+    await esperar(telaFinalNeutra);
     expect(
       screen.queryByRole('button', { name: textos.tentativa.fim.tentarDeNovo }),
     ).not.toBeInTheDocument();
@@ -701,7 +704,7 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
 
   // TROCADO DE PROPÓSITO NA 4d (D263): na 4c a nota era IGNORADA; agora a tela final mostra a lista branca. Este teste segue provando que o
   // que não chegou fica "não contado" e que a nota só aparece quando o corpo traz a contagem (a tela final vem em prova-finalizar.test.tsx).
-  it('deve marcar como "não contada" o que não chegou quando a tentativa termina e manter a prova à mostra se o finalizar não traz a contagem', async () => {
+  it('deve marcar como "não contada" o que não chegou quando a tentativa termina e dizer isso na tela final neutra se o finalizar não traz a contagem', async () => {
     const mundo = criarMundo();
     const { s } = await abrir(mundo, (srv) => {
       srv.estado.aoPut = () => HttpResponse.error(); // a resposta nunca chega
@@ -713,24 +716,24 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     await esperar(() => temTexto(textos.tentativa.fim.enviando));
     await passar(3000); // o envio que continua falhando espera os 3 s antes de finalizar
     await esperar(() => s.estado.finalizacoes === 1);
-    await esperar(() => temTexto(textos.tentativa.fim.terminou));
+    await esperar(telaFinalNeutra);
     await passar(5000);
 
-    expect(screen.getByRole('button', { name: 'Questão 1, não contada' })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: textos.tentativa.voltar }).length).toBeGreaterThan(
-      0,
+    // D267: o 200 sem a contagem leva à tela final NEUTRA, que ainda diz quais respostas não foram contadas
+    expect(screen.getByText(textos.tentativa.final.naoContadas(1, '1'))).toBeInTheDocument();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByRole('link', { name: textos.tentativa.voltar })).toHaveAttribute(
+      'href',
+      '/',
     );
-    for (const link of screen.getAllByRole('link', { name: textos.tentativa.voltar })) {
-      expect(link).toHaveAttribute('href', '/');
-    }
   });
 
   it('deve dizer a verdade na tela depois do 0:00: aviso honesto, link e nenhuma promessa de envio posterior', async () => {
     const mundo = criarMundo();
     const { s } = await abrir(mundo);
+    s.estado.status = 'EXPIRADA'; // o GET do 0:00 já vê a tentativa encerrada: a prova segue à mostra com o aviso
 
     await chegarAoZero(mundo);
-    await esperar(() => s.estado.finalizacoes === 1);
     await esperar(() => temTexto(textos.tentativa.fim.terminou));
 
     expect(screen.getByRole('alert')).toHaveTextContent(/podem não ter sido contadas/);

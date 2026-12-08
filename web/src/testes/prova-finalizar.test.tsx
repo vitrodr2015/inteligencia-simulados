@@ -679,6 +679,132 @@ describe('confirmar e a tela final (D263, D264)', () => {
   });
 });
 
+describe('a tela final NEUTRA e o 200 que não encerra (D267)', () => {
+  const corpo = (status: string | null | undefined, extra: object = {}) => ({
+    id: ID,
+    status,
+    finalizadaEm: '2026-12-08T12:10:00.000Z',
+    nota: 3,
+    total: 5,
+    acertos: 3,
+    erros: 1,
+    emBranco: 1,
+    ...extra,
+  });
+  const NUMEROS = /Nota:|Total de questões|Acertos|Erros|Em branco/;
+
+  async function confirmarComCorpo(corpoDoFinalizar: object) {
+    const mundo = criarMundo();
+    const { s } = await abrir(mundo, (srv) => {
+      srv.estado.aoFinalizar = () => srv.comData(corpoDoFinalizar);
+    });
+    await abrirConfirmacao(s);
+    fireEvent.click(botao(textos.tentativa.finalizar.confirmar));
+    await esperar(() => s.estado.finalizacoes === 1);
+    return s;
+  }
+
+  it.each([
+    ['FINALIZADA', textos.tentativa.final.tituloFinalizada],
+    ['EXPIRADA', textos.tentativa.final.tituloExpirada],
+  ] as const)(
+    'deve mostrar a tela final NEUTRA (%s): título, "Não conseguimos mostrar a nota agora.", link e NENHUM número',
+    async (status, titulo) => {
+      await confirmarComCorpo(corpo(status, { nota: undefined, total: undefined }));
+      await esperar(() => tituloFinal(titulo) !== null);
+
+      expect(tituloFinal(titulo)).toHaveFocus();
+      expect(screen.getByText(textos.tentativa.final.semNota)).toBeInTheDocument();
+      expect(textos.tentativa.final.semNota).toBe('Não conseguimos mostrar a nota agora.');
+      expect(screen.getByRole('link', { name: textos.tentativa.voltar })).toHaveAttribute(
+        'href',
+        '/',
+      );
+      expect(document.body.textContent).not.toMatch(NUMEROS);
+      expect(screen.queryAllByRole('radio')).toHaveLength(0); // a prova saiu de cena
+      expect(screen.queryByRole('button', { name: textos.tentativa.fim.tentarDeNovo })).toBeNull();
+      expect(screen.queryByText(textos.tentativa.final.fraseExpirada) !== null).toBe(
+        status === 'EXPIRADA',
+      );
+    },
+  );
+
+  it.each([
+    ['nota ausente', { nota: undefined }],
+    ['total como texto', { total: '5' }],
+    ['acertos negativos', { acertos: -1 }],
+    ['erros fracionários', { erros: 1.5 }],
+    ['emBranco NaN', { emBranco: null }],
+    ['nota infinita', { nota: 1e400 }],
+  ])('deve ir à tela final NEUTRA (e não ao aviso) quando o 200 traz %s', async (_nome, troca) => {
+    await confirmarComCorpo(corpo('FINALIZADA', troca));
+    await esperar(() => tituloFinal(textos.tentativa.final.tituloFinalizada) !== null);
+
+    expect(screen.getByText(textos.tentativa.final.semNota)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(NUMEROS);
+    expect(screen.queryByText(textos.tentativa.fim.falhou)).toBeNull();
+  });
+
+  it('deve a tela neutra dizer quais respostas não foram contadas e nunca mostrar gabarito de servidor hostil', async () => {
+    const mundo = criarMundo();
+    const { s } = await abrir(mundo, (srv) => {
+      srv.estado.aoPut = () => HttpResponse.error();
+      srv.estado.aoFinalizar = () =>
+        srv.comData(
+          corpo('EXPIRADA', {
+            nota: undefined,
+            gabarito: 'B',
+            explicacao: 'EXPLICACAO-HOSTIL',
+            correta: true,
+          }),
+        );
+    });
+    fireEvent.click(radio('A'));
+    await esperar(() => s.estado.puts === 1);
+    await abrirConfirmacao(s);
+    fireEvent.click(botao(textos.tentativa.finalizar.confirmar));
+    await passar(3000);
+    await esperar(() => tituloFinal(textos.tentativa.final.tituloExpirada) !== null);
+
+    expect(screen.getByText(textos.tentativa.final.naoContadas(1, '1'))).toBeInTheDocument();
+    expect(domInteiro()).not.toMatch(/gabarito|EXPLICACAO-HOSTIL|correta|certa|errada/i);
+  });
+
+  it.each([
+    ['status EM_ANDAMENTO', 'EM_ANDAMENTO'],
+    ['status desconhecido', 'OUTRO'],
+    ['status nulo', null],
+  ])(
+    'deve manter a prova à mostra, com o aviso e "Tentar de novo", quando o 200 vem com %s (a tentativa não está encerrada)',
+    async (_nome, status) => {
+      await confirmarComCorpo(corpo(status));
+      await esperar(() => temTexto(textos.tentativa.fim.falhou));
+
+      expect(
+        screen.getByRole('button', { name: textos.tentativa.fim.tentarDeNovo }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('timer')).toBeInTheDocument(); // a prova segue à mostra
+      expect(tituloFinal(textos.tentativa.final.tituloFinalizada)).toBeNull();
+      expect(tituloFinal(textos.tentativa.final.tituloExpirada)).toBeNull();
+      expect(screen.queryByText(textos.tentativa.final.semNota)).toBeNull();
+    },
+  );
+
+  it('deve não chamar /resultado nem mandar tempoGastoMs na tela neutra', async () => {
+    const visitadas: string[] = [];
+    servidor.events.on('request:start', ({ request }) =>
+      visitadas.push(new URL(request.url).pathname),
+    );
+    const s = await confirmarComCorpo(corpo('FINALIZADA', { nota: undefined }));
+    await esperar(() => tituloFinal(textos.tentativa.final.tituloFinalizada) !== null);
+    servidor.events.removeAllListeners();
+
+    expect(visitadas.some((caminho) => /\/resultado$/.test(caminho))).toBe(false);
+    expect(JSON.stringify(s.estado.corposDosPut)).not.toMatch(/tempoGastoMs/i);
+    expect(s.estado.corposDoFinalizar).toEqual(['']);
+  });
+});
+
 describe('concorrência do encerramento (0:00 e botão: UMA máquina só)', () => {
   it('deve a confirmação aberta FECHAR quando o 0:00 chega, e o 0:00 seguir sozinho, uma execução só', async () => {
     const mundo = criarMundo();

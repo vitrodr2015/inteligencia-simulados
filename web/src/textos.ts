@@ -213,6 +213,7 @@ export const textos = {
       tituloFinalizada: 'Prova enviada',
       tituloExpirada: 'O tempo acabou',
       fraseExpirada: 'A nota considera só as respostas que o servidor confirmou a tempo.',
+      semNota: 'Não conseguimos mostrar a nota agora.',
       nota: (valor: string) => `Nota: ${valor}`,
       total: (valor: string) => `Total de questões: ${valor}`,
       contagem: (acertos: string, erros: string, emBranco: string) =>
