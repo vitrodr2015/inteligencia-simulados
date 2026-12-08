@@ -50,6 +50,9 @@ const QUESTOES: ReadonlyArray<{
   { enunciado: 'Qual destes números é par?', opcoes: ['3', '5', '7', '9', '8'], gabarito: 'E' },
 ];
 
+/** O gabarito CONHECIDO da semente, na ordem das questões (letras). Serve para calcular o esperado sem usar a rota do resultado. */
+export const GABARITO_DA_SEMENTE: readonly string[] = QUESTOES.map((q) => q.gabarito);
+
 function exigir(nome: string): string {
   const valor = process.env[nome];
   if (!valor)

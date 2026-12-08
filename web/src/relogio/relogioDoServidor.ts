@@ -8,6 +8,10 @@
 //   - Limite SUPERIOR do relógio do servidor agora (t):  D + 1000 + (t - s).   Usa-se o instante de ENVIO s, nunca o de recebimento.
 //   - Tempo restante (limite INFERIOR) = prazoEm - (D + 1000) - (t - s).
 // A estimativa é a MENOR entre as amostras da janela (as últimas 5, sem as de RTT acima de 5 s).
+//
+// LIMITE B (D262): as respostas de tentativa (POST /tentativas e GET /tentativas/{id}) trazem `tempoRestanteSegundos` (para baixo,
+// nunca negativo), que dá um segundo limite INFERIOR sem depender do `Date`: restanteB = tempoRestanteSegundos * 1000 - (t - s).
+// Uma amostra com os dois usa o MENOR (A, B); só com um usa esse; sem nenhum é ignorada. B vale só para a tentativa de que veio.
 
 /** O relógio da máquina. Injetável: os testes o controlam; no app é `performance.now` e `Date.now`. */
 export interface RelogioLocal {
@@ -26,8 +30,18 @@ export interface Amostra {
   readonly enviadoMono: number;
   readonly enviadoParede: number;
   readonly recebidoMono: number;
-  /** O `Date` do servidor, em ms desde 1970 (truncado em segundos pelo próprio servidor). */
-  readonly dataDoServidorMs: number;
+  /** O `Date` do servidor, em ms desde 1970 (truncado em segundos pelo próprio servidor); null se faltou ou não valeu. */
+  readonly dataDoServidorMs: number | null;
+  /** Limite B (D262): o `tempoRestanteSegundos` da resposta, em ms (já para baixo); null se a resposta não trouxe. */
+  readonly restanteDoServidorMs?: number | null;
+  /** A tentativa a que o limite B pertence. */
+  readonly tentativaId?: string | null;
+}
+
+/** O que uma resposta de tentativa informa para o limite B. */
+export interface RestanteInformado {
+  readonly tentativaId: string;
+  readonly tempoRestanteSegundos: number | null | undefined;
 }
 
 /** As últimas amostras que valem. */
@@ -44,18 +58,36 @@ export function lerDataDoServidor(cabecalho: string | null): number | null {
   return Number.isFinite(valor) ? valor : null;
 }
 
-/** Monta a amostra de uma resposta. null (e a amostra é ignorada) se o `Date` não vale ou o RTT é negativo ou alto demais. */
+/** Monta a amostra de uma resposta. null (e a amostra é ignorada) se não há `Date` nem `tempoRestanteSegundos` válidos, ou se o RTT é negativo ou alto demais. */
 export function criarAmostra(
   enviadoMono: number,
   enviadoParede: number,
   recebidoMono: number,
   cabecalhoDate: string | null,
+  restante?: RestanteInformado | null,
 ): Amostra | null {
   const dataDoServidorMs = lerDataDoServidor(cabecalhoDate);
-  if (dataDoServidorMs === null) return null;
+  const segundos = restante?.tempoRestanteSegundos;
+  const restanteDoServidorMs =
+    restante != null &&
+    typeof restante.tentativaId === 'string' &&
+    typeof segundos === 'number' &&
+    Number.isSafeInteger(segundos) &&
+    segundos >= 0
+      ? segundos * 1000
+      : null;
+  if (dataDoServidorMs === null && restanteDoServidorMs === null) return null;
   const rtt = recebidoMono - enviadoMono;
   if (!(rtt >= 0) || rtt > RTT_MAXIMO_MS) return null;
-  return { enviadoMono, enviadoParede, recebidoMono, dataDoServidorMs };
+  return {
+    enviadoMono,
+    enviadoParede,
+    recebidoMono,
+    dataDoServidorMs,
+    ...(restanteDoServidorMs === null
+      ? {}
+      : { restanteDoServidorMs, tentativaId: restante?.tentativaId ?? null }),
+  };
 }
 
 /**
@@ -66,23 +98,66 @@ export function decorridoMs(amostra: Amostra, agora: RelogioLocal): number {
   return Math.max(0, agora.mono() - amostra.enviadoMono, agora.parede() - amostra.enviadoParede);
 }
 
-/** O limite INFERIOR do tempo restante (ms) segundo UMA amostra. Pode ser negativo. */
+/**
+ * O limite INFERIOR do tempo restante (ms) segundo UMA amostra: o MENOR entre A (`prazoEm` e `Date`) e B (`tempoRestanteSegundos`,
+ * só se for da tentativa pedida). null se a amostra não serve a este pedido. Pode ser negativo.
+ */
 export function restanteMinimoDaAmostra(
-  prazoMs: number,
+  prazoMs: number | null,
   amostra: Amostra,
   agora: RelogioLocal,
-): number {
-  return prazoMs - (amostra.dataDoServidorMs + MARGEM_DO_DATE_MS) - decorridoMs(amostra, agora);
+  tentativaId?: string,
+): number | null {
+  const decorrido = decorridoMs(amostra, agora);
+  const candidatos: number[] = [];
+  if (prazoMs !== null && Number.isFinite(prazoMs) && amostra.dataDoServidorMs != null) {
+    candidatos.push(prazoMs - (amostra.dataDoServidorMs + MARGEM_DO_DATE_MS) - decorrido);
+  }
+  if (
+    amostra.restanteDoServidorMs != null &&
+    amostra.tentativaId != null &&
+    amostra.tentativaId === tentativaId
+  ) {
+    candidatos.push(amostra.restanteDoServidorMs - decorrido);
+  }
+  return candidatos.length === 0 ? null : Math.min(...candidatos);
 }
 
-/** A MENOR estimativa entre as amostras (a mais pessimista); null se não há amostra. Pode ser negativa. */
+/** A MENOR estimativa entre as amostras (a mais pessimista); null se nenhuma serve. Pode ser negativa. */
 export function restanteMinimoMs(
-  prazoMs: number,
+  prazoMs: number | null,
   amostras: readonly Amostra[],
   agora: RelogioLocal,
+  tentativaId?: string,
 ): number | null {
-  if (amostras.length === 0) return null;
-  return Math.min(...amostras.map((amostra) => restanteMinimoDaAmostra(prazoMs, amostra, agora)));
+  const valores = amostras
+    .map((amostra) => restanteMinimoDaAmostra(prazoMs, amostra, agora, tentativaId))
+    .filter((valor): valor is number => valor !== null);
+  return valores.length === 0 ? null : Math.min(...valores);
+}
+
+const ROTA_DE_TENTATIVA = /^\/api\/v1\/tentativas(\/[0-9a-fA-F-]{36})?$/;
+
+/** As respostas que trazem `tempoRestanteSegundos`: POST /tentativas e GET /tentativas/{id}. Nada mais (o finalizar não traz). */
+function trazRestante(pedido: Request): boolean {
+  let caminho: string;
+  try {
+    caminho = new URL(pedido.url).pathname;
+  } catch {
+    return false;
+  }
+  const achou = ROTA_DE_TENTATIVA.exec(caminho);
+  if (achou === null) return false;
+  if (pedido.method === 'GET') return achou[1] !== undefined;
+  return pedido.method === 'POST' && achou[1] === undefined;
+}
+
+/** Lê do corpo só o `id` e o `tempoRestanteSegundos`; qualquer outra coisa (ou corpo ilegível) é ignorada. */
+function lerRestanteDoCorpo(corpo: unknown): RestanteInformado | null {
+  if (typeof corpo !== 'object' || corpo === null) return null;
+  const { id, tempoRestanteSegundos } = corpo as { id?: unknown; tempoRestanteSegundos?: unknown };
+  if (typeof id !== 'string' || typeof tempoRestanteSegundos !== 'number') return null;
+  return { tentativaId: id, tempoRestanteSegundos };
 }
 
 export interface OpcoesDoRelogio {
@@ -125,15 +200,29 @@ export function criarRelogioDoServidor(opcoes: OpcoesDoRelogio = {}) {
       const envio = envios.get(pedido);
       if (envio === undefined) return;
       envios.delete(pedido);
-      registrar(criarAmostra(envio.mono, envio.parede, local.mono(), resposta.headers.get('Date')));
+      const recebido = local.mono();
+      const cabecalho = resposta.headers.get('Date');
+      if (!resposta.ok || !trazRestante(pedido)) {
+        registrar(criarAmostra(envio.mono, envio.parede, recebido, cabecalho));
+        return;
+      }
+      // Resposta de tentativa: lê (de uma cópia) o `tempoRestanteSegundos` para o limite B. O instante de ENVIO já está anotado,
+      // então registrar um pouco depois não muda a conta. Corpo ilegível: vale só o `Date`.
+      void resposta
+        .clone()
+        .json()
+        .then(lerRestanteDoCorpo, () => null)
+        .then((restante) =>
+          registrar(criarAmostra(envio.mono, envio.parede, recebido, cabecalho, restante)),
+        );
     },
 
     /** Para quem mede a própria chamada (o GET do 0:00): anota o envio e devolve a função que fecha a amostra com a resposta. */
     medir() {
       const mono = local.mono();
       const parede = local.parede();
-      return (resposta: Response): Amostra | null =>
-        criarAmostra(mono, parede, local.mono(), resposta.headers.get('Date'));
+      return (resposta: Response, restante?: RestanteInformado | null): Amostra | null =>
+        criarAmostra(mono, parede, local.mono(), resposta.headers.get('Date'), restante);
     },
 
     registrar,
@@ -147,8 +236,9 @@ export function criarRelogioDoServidor(opcoes: OpcoesDoRelogio = {}) {
 
     amostras: (): readonly Amostra[] => janela,
 
-    /** O limite inferior do restante de uma tentativa (ms), ou null se ainda não há amostra. */
-    restanteMinimoMs: (prazoMs: number): number | null => restanteMinimoMs(prazoMs, janela, local),
+    /** O limite inferior do restante de uma tentativa (ms), ou null se ainda não há amostra que sirva. */
+    restanteMinimoMs: (prazoMs: number | null, tentativaId?: string): number | null =>
+      restanteMinimoMs(prazoMs, janela, local, tentativaId),
 
     obterVersao: () => versao,
     ouvir(aoMudar: () => void) {

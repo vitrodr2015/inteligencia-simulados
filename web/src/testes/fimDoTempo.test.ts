@@ -29,6 +29,7 @@ const erro = (
   extras: ConstructorParameters<typeof ErroDaApi>[2] = {},
 ) => new ErroDaApi(status, codigo as CodigoErro | null, extras);
 const gmt = (ms: number) => new Date(ms).toUTCString();
+const NOTA = { nota: 3, total: 5, acertos: 3, erros: 1, emBranco: 1 };
 
 describe('resultadoDoFinalizar (o mesmo mapeador puro: o único lugar que lê status e codigo)', () => {
   const corpo = (status: string) => ({
@@ -43,9 +44,17 @@ describe('resultadoDoFinalizar (o mesmo mapeador puro: o único lugar que lê st
   });
 
   it.each([
-    ['200 FINALIZADA', corpo('FINALIZADA'), { tipo: 'finalizada', status: 'FINALIZADA' }],
-    ['200 EXPIRADA', corpo('EXPIRADA'), { tipo: 'finalizada', status: 'EXPIRADA' }],
-    ['200 com status desconhecido', corpo('OUTRO'), { tipo: 'finalizada', status: null }],
+    [
+      '200 FINALIZADA',
+      corpo('FINALIZADA'),
+      { tipo: 'finalizada', status: 'FINALIZADA', nota: NOTA },
+    ],
+    ['200 EXPIRADA', corpo('EXPIRADA'), { tipo: 'finalizada', status: 'EXPIRADA', nota: NOTA }],
+    [
+      '200 com status desconhecido',
+      corpo('OUTRO'),
+      { tipo: 'finalizada', status: null, nota: null },
+    ],
     [
       '409 TENTATIVA_ENCERRADA EXPIRADA (não é erro)',
       erro(409, 'TENTATIVA_ENCERRADA', { detalhes: { motivo: 'EXPIRADA' } }),
@@ -105,11 +114,67 @@ describe('resultadoDoFinalizar (o mesmo mapeador puro: o único lugar que lê st
     expect(resultadoDoFinalizar(entrada)).toEqual(esperado);
   });
 
-  it('deve deixar de fora a nota, o total e o resto (nada de resultado sai do mapeador)', () => {
+  // TROCADO DE PROPÓSITO NA 4d (D263): na 4c o mapeador descartava a nota; agora a garantia é a LISTA BRANCA: só estas cinco chaves saem.
+  it('deve deixar sair SÓ nota, total, acertos, erros e emBranco (lista branca) e o status lido do corpo', () => {
     const resultado = resultadoDoFinalizar(corpo('FINALIZADA'));
 
-    expect(Object.keys(resultado).sort()).toEqual(['status', 'tipo']);
-    expect(JSON.stringify(resultado)).not.toMatch(/nota|acertos|erros|total|emBranco/);
+    expect(Object.keys(resultado).sort()).toEqual(['nota', 'status', 'tipo']);
+    if (resultado.tipo !== 'finalizada') throw new Error('esperava finalizada');
+    expect(Object.keys(resultado.nota ?? {}).sort()).toEqual([
+      'acertos',
+      'emBranco',
+      'erros',
+      'nota',
+      'total',
+    ]);
+    expect(resultado.nota).toEqual(NOTA);
+  });
+
+  it('NÃO deve deixar sair gabarito, explicacao, correta, itens nem qualquer outro campo, mesmo de um servidor hostil', () => {
+    const hostil = {
+      ...corpo('FINALIZADA'),
+      gabarito: 'B',
+      explicacao: 'porque sim',
+      correta: true,
+      itens: [{ numero: 1, gabarito: 'A', correta: false }],
+      alternativaCerta: 'C',
+      __proto__: { gabarito: 'D' },
+      outro: { aninhado: 'x' },
+    };
+
+    const resultado = resultadoDoFinalizar(hostil);
+
+    expect(resultado).toEqual({ tipo: 'finalizada', status: 'FINALIZADA', nota: NOTA });
+    expect(JSON.stringify(resultado)).not.toMatch(/gabarito|explicacao|correta|itens|aninhado/);
+  });
+
+  it.each([
+    ['nota ausente', { nota: undefined }],
+    ['total como texto', { total: '5' }],
+    ['acertos negativos', { acertos: -1 }],
+    ['erros fracionários', { erros: 1.5 }],
+    ['emBranco NaN', { emBranco: Number.NaN }],
+    ['nota infinita', { nota: Infinity }],
+  ])('deve devolver nota null (e manter o status) quando o corpo tem %s', (_nome, troca) => {
+    expect(resultadoDoFinalizar({ ...corpo('EXPIRADA'), ...troca })).toEqual({
+      tipo: 'finalizada',
+      status: 'EXPIRADA',
+      nota: null,
+    });
+  });
+
+  it('NUNCA deve presumir FINALIZADA só porque veio 200: o status vem do corpo', () => {
+    expect(resultadoDoFinalizar(corpo('EXPIRADA'))).toMatchObject({ status: 'EXPIRADA' });
+    expect(resultadoDoFinalizar(corpo('EM_ANDAMENTO'))).toEqual({
+      tipo: 'finalizada',
+      status: null, // um 200 que não diz FINALIZADA nem EXPIRADA não é presumido nem mostrado como nota
+      nota: null,
+    });
+    expect(resultadoDoFinalizar({ ...corpo('FINALIZADA'), status: undefined })).toEqual({
+      tipo: 'tentarDepois',
+      segundos: null,
+      motivo: 'rede',
+    });
   });
 
   it('deve decidir pelo codigo e nunca pela mensagem do servidor', () => {
@@ -140,7 +205,7 @@ describe('finalizador', () => {
 
     const resultado = await montar(enviar).executar();
 
-    expect(resultado).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA' });
+    expect(resultado).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA', nota: null });
     expect(enviar).toHaveBeenCalledTimes(1);
   });
 
@@ -153,7 +218,7 @@ describe('finalizador', () => {
 
       const resultado = await montar(enviar).executar();
 
-      expect(resultado).toEqual({ tipo: 'terminou', motivo });
+      expect(resultado).toEqual({ tipo: 'terminou', motivo, nota: null });
       expect(enviar).toHaveBeenCalledTimes(1); // sem reenvio
     },
   );
@@ -198,7 +263,7 @@ describe('finalizador', () => {
     expect(enviar).toHaveBeenCalledTimes(2); // o teto de 120 s vale contra o valor absurdo
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(await execucao).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA' });
+    expect(await execucao).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA', nota: null });
   });
 
   it('deve terminar depois de uma falha e um sucesso', async () => {
@@ -211,7 +276,7 @@ describe('finalizador', () => {
     await sem();
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(await execucao).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA' });
+    expect(await execucao).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA', nota: null });
     expect(enviar).toHaveBeenCalledTimes(2);
   });
 
@@ -288,7 +353,7 @@ describe('finalizador', () => {
     expect((await finalizador.executar()).tipo).toBe('falhou');
     const segunda = await finalizador.executar();
 
-    expect(segunda).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA' });
+    expect(segunda).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA', nota: null });
     expect(enviar).toHaveBeenCalledTimes(2);
   });
 });
@@ -337,7 +402,11 @@ describe('sequência do 0:00 (nunca finalizar no escuro)', () => {
       ({
         executar: () => {
           chamadas.push('finalizar');
-          return Promise.resolve<ResultadoFinal>({ tipo: 'terminou', motivo: 'FINALIZADA' });
+          return Promise.resolve<ResultadoFinal>({
+            tipo: 'terminou',
+            motivo: 'FINALIZADA',
+            nota: null,
+          });
         },
         parar: () => undefined,
       } satisfies Finalizador);
@@ -516,13 +585,140 @@ describe('sequência do 0:00 (nunca finalizar no escuro)', () => {
     expect(chamadas).toEqual(['conferir', 'travar', 'finalizar']);
   });
 
+  /** Uma conferência SEM `Date`, só com o `tempoRestanteSegundos` (limite B, D262); com `data`, a amostra também leva o Date. */
+  const conferenciaComB = (
+    segundos: number,
+    data: number | null = null,
+  ): ConferenciaDoServidor => ({
+    tentativa: { status: 'EM_ANDAMENTO', prazoEm: new Date(PARADA + 600_000).toISOString() },
+    amostra: criarAmostra(0, PARADA, 0, data === null ? null : gmt(data), {
+      tentativaId: 'tentativa-1',
+      tempoRestanteSegundos: segundos,
+    }),
+  });
+
+  it('(B) deve decidir pelo tempoRestanteSegundos quando o GET vem SEM Date: 6 s ressincroniza, 5 s finaliza', async () => {
+    const seis = montar({ conferir: () => Promise.resolve(conferenciaComB(6)) });
+    await seis.fim.iniciar();
+    expect(seis.chamadas).toEqual(['conferir']); // sobram 6000 ms > 5000: ressincroniza e segue contando
+    expect(seis.fim.estado()).toMatchObject({ fase: 'contando', ajustes: 1 });
+    expect(seis.relogio.amostras()).toHaveLength(1);
+
+    const cinco = montar({ conferir: () => Promise.resolve(conferenciaComB(5)) });
+    await cinco.fim.iniciar();
+    expect(cinco.chamadas).toEqual(['conferir', 'travar', 'finalizar']); // 5000 ms: o limite não ressincroniza
+  });
+
+  it('(B) deve usar o MENOR entre o Date e o tempoRestanteSegundos na conferência', async () => {
+    // O prazo e o Date dizem ~600 s, mas o servidor informa 3 s: vale o menor e finaliza.
+    const { fim, chamadas } = montar({
+      conferir: () => Promise.resolve(conferenciaComB(3, PARADA)),
+    });
+
+    await fim.iniciar();
+
+    expect(chamadas).toEqual(['conferir', 'travar', 'finalizar']);
+  });
+
+  it('(B) deve tratar como falha (travar e finalizar) só quando não há NEM Date NEM tempoRestanteSegundos', async () => {
+    const { fim, chamadas } = montar({
+      conferir: () => Promise.resolve({ ...conferenciaComB(60), amostra: null }),
+    });
+
+    await fim.iniciar();
+
+    expect(chamadas).toEqual(['conferir', 'travar', 'finalizar']);
+  });
+
+  it('(botão) finalizarAgora deve travar, esperar os envios e finalizar UMA vez, SEM conferir o tempo', async () => {
+    const { fim, chamadas, terminou } = montar();
+
+    await fim.finalizarAgora();
+
+    expect(chamadas).toEqual(['travar', 'finalizar']); // sem 'conferir': o aluno decidiu
+    expect(fim.estado()).toMatchObject({ fase: 'terminou', origem: 'aluno' });
+    expect(terminou).toEqual(['FINALIZADA']);
+  });
+
+  it('(botão) finalizarAgora deve esperar os envios pendentes ANTES de finalizar', async () => {
+    const { fim, fila, chamadas, envios } = montar();
+    fila.registrar('q1', 'A');
+
+    const execucao = fim.finalizarAgora();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chamadas).toEqual(['put:q1', 'travar']); // o finalizar ainda espera o envio
+    envios[0]?.resolver({ questaoId: 'q1', alternativa: 'A' });
+    await execucao;
+
+    expect(chamadas).toEqual(['put:q1', 'travar', 'finalizar']);
+  });
+
+  it('(botão) finalizarAgora não deve fazer nada enquanto o 0:00 confere (a mesma máquina)', async () => {
+    const { fim, chamadas } = montar({
+      conferir: () => new Promise(() => undefined), // o 0:00 fica conferindo
+    });
+
+    void fim.iniciar();
+    void fim.finalizarAgora(); // devolve a MESMA execução do 0:00 (single-flight)
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(chamadas).toEqual(['conferir']);
+    expect(fim.estado().fase).toBe('conferindo');
+  });
+
+  it('(botão) finalizarAgora duplo deve chamar o finalizar UMA vez', async () => {
+    const { fim, chamadas } = montar();
+
+    await Promise.all([fim.finalizarAgora(), fim.finalizarAgora()]);
+
+    expect(chamadas.filter((c) => c === 'finalizar')).toHaveLength(1);
+  });
+
+  it('(botão) finalizarAgora NÃO deve enviar nada depois que a conta da aba mudou', async () => {
+    let conta: string | null = 'conta-a';
+    const finalizador = criarFinalizador({
+      contaId: 'conta-a',
+      contaAtual: () => conta,
+      enviar: () => Promise.resolve({ id: 'x', status: 'FINALIZADA' }),
+    });
+    const { fim, terminou } = montar({ finalizador });
+    conta = 'conta-b'; // outro aluno entrou neste navegador
+
+    await fim.finalizarAgora();
+
+    expect(terminou).toEqual([]);
+    expect(fim.estado().fase).not.toBe('terminou');
+  });
+
+  it('(botão) a falha do finalizar pelo botão deve virar "falhou" e o "Tentar de novo" finalizar de novo', async () => {
+    let n = 0;
+    const finalizador: Finalizador = {
+      executar: () =>
+        Promise.resolve<ResultadoFinal>(
+          ++n === 1
+            ? { tipo: 'falhou', motivo: 'rede' }
+            : { tipo: 'terminou', motivo: 'FINALIZADA', nota: null },
+        ),
+      parar: () => undefined,
+    };
+    const { fim } = montar({ finalizador });
+
+    await fim.finalizarAgora();
+    expect(fim.estado()).toMatchObject({ fase: 'falhou', motivoDaFalha: 'rede' });
+    await fim.tentarDeNovo();
+
+    expect(fim.estado().fase).toBe('terminou');
+  });
+
   it('(f) deve mostrar a falha e permitir "Tentar de novo" (finalizar de novo, e só ele)', async () => {
     let n = 0;
     const finalizador: Finalizador = {
       executar: () => {
         n += 1;
         return Promise.resolve<ResultadoFinal>(
-          n === 1 ? { tipo: 'falhou', motivo: 'rede' } : { tipo: 'terminou', motivo: 'EXPIRADA' },
+          n === 1
+            ? { tipo: 'falhou', motivo: 'rede' }
+            : { tipo: 'terminou', motivo: 'EXPIRADA', nota: null },
         );
       },
       parar: () => undefined,

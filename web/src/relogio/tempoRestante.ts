@@ -10,10 +10,13 @@ export const TIQUE_DO_CONTADOR_MS = 250;
  * aparelho que acorda) e a cada amostra nova. Também decide os anúncios (10 min, 5 min, 1 min, 30 s e o fim; Q8).
  * `null` enquanto não há amostra do servidor ou o prazo é desconhecido.
  */
-export function criarTempoRestante(relogio: RelogioDoServidor, prazoMs: number | null) {
+export function criarTempoRestante(
+  relogio: RelogioDoServidor,
+  prazoMs: number | null,
+  tentativaId?: string,
+) {
   const calcular = (): number | null => {
-    if (prazoMs === null) return null;
-    const ms = relogio.restanteMinimoMs(prazoMs);
+    const ms = relogio.restanteMinimoMs(prazoMs, tentativaId);
     return ms === null ? null : Math.max(0, Math.floor(ms / 1000));
   };
 

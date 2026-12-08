@@ -311,6 +311,35 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
       if (mudou) avisar();
     },
 
+    adotarDoServidor(respostas) {
+      if (descartada || encerramento !== null) return;
+      let mudou = false;
+      for (const { questaoId, alternativa } of respostas) {
+        const existente = registros.get(chave(questaoId));
+        if (
+          existente !== undefined &&
+          (existente.estado === 'pendente' ||
+            existente.estado === 'enviando' ||
+            existente.estado === 'erro')
+        ) {
+          continue;
+        } // o que ainda não chegou ao servidor nunca é trocado
+        if (alternativa === undefined) {
+          if (existente !== undefined) {
+            registros.delete(chave(questaoId));
+            mudou = true;
+          }
+          continue;
+        }
+        const registro = existente ?? obter(questaoId);
+        registro.escolha = alternativa;
+        registro.confirmada = alternativa;
+        registro.estado = 'salva';
+        mudou = true;
+      }
+      if (mudou) avisar();
+    },
+
     tentarAgora(questaoId) {
       if (descartada || encerramento !== null) return;
       const alvos = questaoId === undefined ? [...registros.values()] : [obter(questaoId)];

@@ -5,7 +5,7 @@ import {
 } from '../relogio/relogioDoServidor';
 import type { FilaDeRespostas } from './FilaDeRespostas';
 import type { Finalizador, MotivoDaFalhaDoFinalizar } from './finalizar';
-import type { MotivoDeEncerramento } from './resultadoDoEnvio';
+import type { MotivoDeEncerramento, NotaDaTentativa } from './resultadoDoEnvio';
 
 // A SEQUÊNCIA DO 0:00 (D259). NUNCA finaliza no escuro: finalizar é irreversível e um relógio errado encerraria a prova antes da
 // hora. Por isso, antes de finalizar sozinho, confere com o servidor (GET). Execução ÚNICA (single-flight), mesmo com o tique do
@@ -26,6 +26,13 @@ export interface EstadoDoFim {
   readonly ajustes: number;
   /** Só em `falhou`. */
   readonly motivoDaFalha: MotivoDaFalhaDoFinalizar | null;
+  /** Quem começou o encerramento: o 0:00 (`tempo`) ou o botão (`aluno`, D264); null enquanto conta. */
+  readonly origem: 'tempo' | 'aluno' | null;
+  /** Só em `terminou`: o que o servidor disse (motivo) e a lista branca do 200 (nota), ou null se não veio (D263). */
+  readonly resultado: {
+    readonly motivo: MotivoDeEncerramento | null;
+    readonly nota: NotaDaTentativa | null;
+  } | null;
 }
 
 export interface ConferenciaDoServidor {
@@ -48,7 +55,13 @@ function motivoDoStatus(status: string): MotivoDeEncerramento | null {
 }
 
 export function criarFimDoTempo(opcoes: OpcoesDoFim) {
-  let estado: EstadoDoFim = { fase: 'contando', ajustes: 0, motivoDaFalha: null };
+  let estado: EstadoDoFim = {
+    fase: 'contando',
+    ajustes: 0,
+    motivoDaFalha: null,
+    origem: null,
+    resultado: null,
+  };
   let execucao: Promise<void> | null = null;
   let descartado = false;
   let aoTerminar = opcoes.aoTerminar;
@@ -61,8 +74,8 @@ export function criarFimDoTempo(opcoes: OpcoesDoFim) {
     for (const ouvinte of [...ouvintes]) ouvinte();
   }
 
-  function terminar(motivo: MotivoDeEncerramento | null) {
-    mudar({ fase: 'terminou', motivoDaFalha: null });
+  function terminar(motivo: MotivoDeEncerramento | null, nota: NotaDaTentativa | null = null) {
+    mudar({ fase: 'terminou', motivoDaFalha: null, resultado: { motivo, nota } });
     aoTerminar(motivo);
   }
 
@@ -71,7 +84,7 @@ export function criarFimDoTempo(opcoes: OpcoesDoFim) {
     mudar({ fase: 'enviando', motivoDaFalha: null });
     const resultado = await opcoes.finalizador.executar();
     if (descartado || resultado.tipo === 'parado') return;
-    if (resultado.tipo === 'terminou') terminar(resultado.motivo);
+    if (resultado.tipo === 'terminou') terminar(resultado.motivo, resultado.nota);
     else mudar({ fase: 'falhou', motivoDaFalha: resultado.motivo });
   }
 
@@ -91,7 +104,7 @@ export function criarFimDoTempo(opcoes: OpcoesDoFim) {
       terminar(jaEncerrada.motivo);
       return;
     }
-    mudar({ fase: 'conferindo' });
+    mudar({ fase: 'conferindo', origem: 'tempo' });
 
     // 2. GET com limite de 2 s (o limite é de relógio da máquina, não do servidor).
     const controlador = new AbortController();
@@ -114,12 +127,18 @@ export function criarFimDoTempo(opcoes: OpcoesDoFim) {
         return;
       }
       // (b) ainda sobra tempo de verdade no servidor: o relógio local errou. Ressincroniza (janela só com esta amostra) e segue.
+      // Com `Date` vale o limite A; sem `Date`, o limite B (`tempoRestanteSegundos`, D262); com os dois, o menor.
       const prazoMs = Date.parse(tentativa.prazoEm);
-      if (amostra !== null && Number.isFinite(prazoMs)) {
-        const restante = restanteMinimoMs(prazoMs, [amostra], opcoes.relogio.local);
+      if (amostra !== null) {
+        const restante = restanteMinimoMs(
+          Number.isFinite(prazoMs) ? prazoMs : null,
+          [amostra],
+          opcoes.relogio.local,
+          amostra.tentativaId ?? undefined,
+        );
         if (restante !== null && restante > LIMITE_PARA_RESSINCRONIZAR_MS) {
           opcoes.relogio.reiniciarCom(amostra);
-          mudar({ fase: 'contando', ajustes: estado.ajustes + 1 });
+          mudar({ fase: 'contando', ajustes: estado.ajustes + 1, origem: null });
           return;
         }
       }
@@ -143,6 +162,25 @@ export function criarFimDoTempo(opcoes: OpcoesDoFim) {
       if (execucao !== null) return execucao;
       if (estado.fase !== 'contando' || descartado) return Promise.resolve();
       execucao = executar().finally(() => {
+        execucao = null;
+      });
+      return execucao;
+    },
+
+    /**
+     * O aluno confirmou "Finalizar prova" (D264). A MESMA máquina do 0:00 (travar, esperar os envios, finalizar), mas SEM a
+     * conferência do tempo: o aluno decidiu. Execução ÚNICA e só em `contando`: duplo clique e 0:00 juntos rodam uma vez só.
+     */
+    finalizarAgora(): Promise<void> {
+      if (execucao !== null) return execucao;
+      if (estado.fase !== 'contando' || descartado) return Promise.resolve();
+      const jaEncerrada = opcoes.fila.encerramento();
+      if (jaEncerrada !== null) {
+        terminar(jaEncerrada.motivo);
+        return Promise.resolve();
+      }
+      mudar({ origem: 'aluno' });
+      execucao = travarEFinalizar().finally(() => {
         execucao = null;
       });
       return execucao;

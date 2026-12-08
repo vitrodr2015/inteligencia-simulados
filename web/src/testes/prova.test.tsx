@@ -789,11 +789,22 @@ describe('navegação, mapa e revisão', () => {
     expect(anterior()).toBeDisabled();
     expect(proxima()).toBeEnabled();
     await usuario.click(proxima());
+    const botoesDeFinalizar = () =>
+      within(screen.getByRole('group', { name: textos.tentativa.navegacao })).getAllByRole(
+        'button',
+        {
+          name: textos.tentativa.finalizar.botao,
+        },
+      );
+    expect(botoesDeFinalizar()).toHaveLength(1); // só o do painel do mapa; fora da última questão o rodapé não tem "Finalizar prova"
     expect(await titulo(2, 3)).toHaveFocus();
     expect(screen.getByRole('heading', { level: 2 })).toHaveAttribute('tabindex', '-1');
     await usuario.click(proxima());
     expect(await titulo(3, 3)).toHaveFocus();
-    expect(proxima()).toBeDisabled();
+    // TROCADO DE PROPÓSITO NA 4d (D264): na última questão o "Próxima" desabilitado dá lugar ao "Finalizar prova" (que aparece SÓ ali no rodapé).
+    expect(screen.queryByRole('button', { name: textos.tentativa.proxima })).toBeNull();
+    expect(botoesDeFinalizar()).toHaveLength(2); // o do painel do mapa e o do rodapé
+    for (const botao of botoesDeFinalizar()) expect(botao).toBeEnabled();
     expect(anterior()).toBeEnabled();
     await usuario.click(anterior());
     expect(await titulo(2, 3)).toHaveFocus();

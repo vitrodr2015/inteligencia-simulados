@@ -2,10 +2,12 @@ import { ESPERAS_DO_REENVIO_MS, TETO_DO_RETRY_AFTER_S } from './filaEmMemoria';
 import {
   resultadoDoFinalizar,
   type MotivoDeEncerramento,
+  type NotaDaTentativa,
   type ResultadoDoFinalizar,
 } from './resultadoDoEnvio';
 
-// O finalizar (D260). Chamado, nesta fatia, só pelo 0:00; a 4d o reaproveita para o botão. Nunca mostra nota nem resultado.
+// O finalizar (D260). Chamado pelo 0:00 e pelo botão "Finalizar prova" (D264), pela MESMA máquina de encerramento. Devolve a lista
+// branca do 200 (D263); nada além dela sai daqui.
 
 /** Quantas esperas (1, 2, 4, 8 e 15 s) antes de desistir de reenviar sozinho e oferecer "Tentar de novo". */
 export const MAXIMO_DE_REENVIOS_DO_FINALIZAR = ESPERAS_DO_REENVIO_MS.length;
@@ -15,7 +17,12 @@ export type MotivoDaFalhaDoFinalizar =
 
 export type ResultadoFinal =
   /** O servidor encerrou a tentativa (200, ou 409 de "já encerrada", que não é erro). `motivo` é o que ele disse. */
-  | { readonly tipo: 'terminou'; readonly motivo: MotivoDeEncerramento | null }
+  | {
+      readonly tipo: 'terminou';
+      readonly motivo: MotivoDeEncerramento | null;
+      /** A lista branca do 200 (D263); null no 409 de "já encerrada", que não traz corpo. */
+      readonly nota: NotaDaTentativa | null;
+    }
   | { readonly tipo: 'falhou'; readonly motivo: MotivoDaFalhaDoFinalizar }
   /** A conta da aba mudou ou a execução foi parada: nada saiu (ou nada mais sai). */
   | { readonly tipo: 'parado' };
@@ -64,8 +71,12 @@ export function criarFinalizador(opcoes: OpcoesDoFinalizador) {
       const resultado = await opcoes.enviar().then(resultadoDoFinalizar, resultadoDoFinalizar);
       if (parado) return { tipo: 'parado' };
 
-      if (resultado.tipo === 'finalizada') return { tipo: 'terminou', motivo: resultado.status };
-      if (resultado.tipo === 'jaEncerrada') return { tipo: 'terminou', motivo: resultado.motivo };
+      if (resultado.tipo === 'finalizada') {
+        return { tipo: 'terminou', motivo: resultado.status, nota: resultado.nota };
+      }
+      if (resultado.tipo === 'jaEncerrada') {
+        return { tipo: 'terminou', motivo: resultado.motivo, nota: null };
+      }
       const falha = falhaDe(resultado);
       if (falha !== null) return { tipo: 'falhou', motivo: falha };
       if (resultado.tipo !== 'tentarDepois') return { tipo: 'falhou', motivo: 'rede' };

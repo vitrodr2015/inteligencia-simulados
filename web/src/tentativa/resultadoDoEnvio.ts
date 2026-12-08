@@ -1,4 +1,5 @@
 import { ErroDaApi } from '../api/erro';
+import type { components } from '../api/schema';
 
 // O ÚNICO lugar que lê `status` e `codigo` de uma resposta de PUT de resposta (D254 e D255). Função pura: recebe o que o envio
 // devolveu (a resposta salva) ou o erro que ele lançou e devolve o que a fila deve fazer. Decide sempre pelo `codigo` (e pela
@@ -79,9 +80,25 @@ export function resultadoDoEnvio(entrada: unknown): ResultadoDoEnvio {
 
 export type StatusFinal = 'FINALIZADA' | 'EXPIRADA';
 
+/**
+ * O que a tela final mostra do 200 do finalizar (D263): SÓ estes cinco números, por LISTA BRANCA (nomes e tipos vêm do esquema
+ * gerado). Qualquer outro campo do corpo (gabarito, explicação, "correta", itens...) é ignorado, mesmo que um servidor hostil o envie.
+ */
+export type NotaDaTentativa = Pick<
+  components['schemas']['TentativaFinalizadaResponse'],
+  'nota' | 'total' | 'acertos' | 'erros' | 'emBranco'
+>;
+
 export type ResultadoDoFinalizar =
-  /** 200. Só o `status` é lido: a nota, o total e o resto NUNCA chegam à tela (é a 4d), então nem saem daqui. */
-  | { readonly tipo: 'finalizada'; readonly status: StatusFinal | null }
+  /**
+   * 200. `status` é o lido do CORPO (nunca presumido FINALIZADA só porque veio 200); `nota` é a lista branca, ou null se o status
+   * não é conhecido ou algum dos cinco números não é um inteiro válido.
+   */
+  | {
+      readonly tipo: 'finalizada';
+      readonly status: StatusFinal | null;
+      readonly nota: NotaDaTentativa | null;
+    }
   /**
    * 409 `TENTATIVA_ENCERRADA`: a tentativa já estava encerrada, o que NÃO é erro. O contrato não prevê 409 no finalizar (D207: o
    * finalizar de tentativa encerrada devolve 200 com o mesmo corpo), mas se vier é tratado assim, por segurança.
@@ -102,6 +119,25 @@ function statusDoCorpo(entrada: unknown): StatusFinal | null | undefined {
   const { id, status } = entrada as { id?: unknown; status?: unknown };
   if (typeof id !== 'string' || typeof status !== 'string') return undefined;
   return status === 'FINALIZADA' || status === 'EXPIRADA' ? status : null;
+}
+
+function inteiroValido(valor: unknown): valor is number {
+  return typeof valor === 'number' && Number.isSafeInteger(valor) && valor >= 0;
+}
+
+/** A LISTA BRANCA: copia só nota, total, acertos, erros e emBranco; o resto do corpo nunca sai daqui. */
+function notaDoCorpo(corpo: unknown): NotaDaTentativa | null {
+  const { nota, total, acertos, erros, emBranco } = corpo as Record<string, unknown>;
+  if (
+    !inteiroValido(nota) ||
+    !inteiroValido(total) ||
+    !inteiroValido(acertos) ||
+    !inteiroValido(erros) ||
+    !inteiroValido(emBranco)
+  ) {
+    return null;
+  }
+  return { nota, total, acertos, erros, emBranco };
 }
 
 function doErroDoFinalizar(erro: ErroDaApi): ResultadoDoFinalizar {
@@ -132,6 +168,8 @@ function doErroDoFinalizar(erro: ErroDaApi): ResultadoDoFinalizar {
 export function resultadoDoFinalizar(entrada: unknown): ResultadoDoFinalizar {
   if (entrada instanceof ErroDaApi) return doErroDoFinalizar(entrada);
   const status = statusDoCorpo(entrada);
-  if (status !== undefined) return { tipo: 'finalizada', status };
+  if (status !== undefined) {
+    return { tipo: 'finalizada', status, nota: status === null ? null : notaDoCorpo(entrada) };
+  }
   return { tipo: 'tentarDepois', segundos: null, motivo: 'rede' };
 }

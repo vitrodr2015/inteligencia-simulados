@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErroDaApi } from '../api/erro';
@@ -8,6 +8,7 @@ import { buscarTentativa, chaveDaTentativa } from '../provas/api';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
 import { Prova } from './Prova';
+import { TelaFinal } from './TelaFinal';
 import { useFilaDeRespostas } from './useFilaDeRespostas';
 import { useFimDoTempo } from './useFimDoTempo';
 
@@ -20,6 +21,7 @@ export function TelaDaProva({ id }: { id: string }) {
   useTitulo(textos.tentativa.titulo);
   const { api, estado } = useAutenticacao();
   const navegar = useNavigate();
+  const clienteDeConsultas = useQueryClient();
   const contaId = estado.status === 'logado' ? estado.usuario.id : '';
   const [questaoSumiu, setQuestaoSumiu] = useState(false);
 
@@ -44,8 +46,12 @@ export function TelaDaProva({ id }: { id: string }) {
         return;
       }
       if (evento.tipo === 'questaoDesconhecida') setQuestaoSumiu(true);
-      // Relê a tentativa (D255), menos quando o próprio GET já disse que ela terminou.
-      if (statusConhecido.current === null || statusConhecido.current === 'EM_ANDAMENTO') {
+      // Relê a tentativa (D255), menos quando o próprio GET já disse que ela terminou ou quando o nosso encerramento (0:00 ou botão)
+      // acabou de terminar: aí a tentativa já é invalidada e relida uma vez só (D263).
+      if (
+        fim.estado().fase !== 'terminou' &&
+        (statusConhecido.current === null || statusConhecido.current === 'EM_ANDAMENTO')
+      ) {
         void recarregar.current();
       }
     },
@@ -55,7 +61,11 @@ export function TelaDaProva({ id }: { id: string }) {
     contaId,
     tentativaId: id,
     fila,
-    aoTerminar: (motivo) => fila.encerrar(motivo), // o servidor encerrou: trava, para os reenvios e marca "não contada" o que não chegou
+    aoTerminar: (motivo) => {
+      fila.encerrar(motivo); // o servidor encerrou: trava, para os reenvios e marca "não contada" o que não chegou
+      // Voltar a esta rota depois mostra o estado ENCERRADO, nunca a prova de antes (D263).
+      void clienteDeConsultas.invalidateQueries({ queryKey: chaveDaTentativa(id) });
+    },
   });
 
   const dados = consulta.data;
@@ -116,6 +126,23 @@ export function TelaDaProva({ id }: { id: string }) {
       </>
     );
   }
+  // A TELA FINAL (D263) substitui a prova quando o servidor devolveu a lista branca do finalizar. Sem ela (GET do 0:00 que já viu a
+  // tentativa encerrada, ou 409), a prova segue à mostra com o aviso.
+  const final = fim.estado();
+  if (final.fase === 'terminou' && final.resultado?.nota != null) {
+    const naoContadas = [...dados.questoes]
+      .sort((a, b) => a.ordem - b.ordem)
+      .flatMap((questao, indice) =>
+        fila.estadoDe(questao.questaoId).estado === 'naoContada' ? [indice + 1] : [],
+      );
+    return (
+      <TelaFinal
+        motivo={final.resultado.motivo}
+        nota={final.resultado.nota}
+        naoContadas={naoContadas}
+      />
+    );
+  }
   if (dados.questoes.length === 0) {
     return (
       <>
@@ -138,7 +165,8 @@ export function TelaDaProva({ id }: { id: string }) {
         </div>
       )}
       <Prova tentativa={dados} fila={fila} questaoSumiu={questaoSumiu} fim={fim} />
-      {voltar}
+      {/* No fim e na falha o link já está DENTRO do aviso (D264): um só, não dois. */}
+      {fim.estado().fase !== 'terminou' && fim.estado().fase !== 'falhou' && voltar}
     </>
   );
 }

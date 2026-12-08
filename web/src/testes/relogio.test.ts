@@ -100,16 +100,16 @@ describe('tempo restante (limite inferior)', () => {
 
     expect(minima).toBe(
       Math.min(
-        restanteMinimoDaAmostra(100_000, cedo, t),
-        restanteMinimoDaAmostra(100_000, tarde, t),
+        restanteMinimoDaAmostra(100_000, cedo, t) as number,
+        restanteMinimoDaAmostra(100_000, tarde, t) as number,
       ),
     );
     // Uma amostra "otimista" (Date adiantado para trás) nunca puxa a estimativa para cima.
     const otimista = amostra({ enviadoMono: 4000, dataDoServidorMs: 3000 });
     expect(restanteMinimoMs(100_000, [cedo, otimista], t)).toBe(
-      Math.min(...[cedo, otimista].map((x) => restanteMinimoDaAmostra(100_000, x, t))),
+      Math.min(...[cedo, otimista].map((x) => restanteMinimoDaAmostra(100_000, x, t) as number)),
     );
-    expect((minima ?? 0) <= restanteMinimoDaAmostra(100_000, cedo, t)).toBe(true);
+    expect((minima ?? 0) <= (restanteMinimoDaAmostra(100_000, cedo, t) as number)).toBe(true);
     expect(restanteMinimoMs(100_000, [], t)).toBeNull();
   });
 
@@ -586,12 +586,256 @@ describe(`propriedade do relógio (semente ${SEMENTE}, ${CENARIOS} cenários)`, 
     r.estado.parede = chegada;
     const verdadeiro = prazo - chegada;
 
-    const certo = restanteMinimoDaAmostra(prazo, a, r.local);
-    const comRecebimento = prazo - (a.dataDoServidorMs + 1000) - (r.estado.mono - a.recebidoMono);
-    const semMargem = prazo - a.dataDoServidorMs - (r.estado.mono - a.enviadoMono);
+    const certo = restanteMinimoDaAmostra(prazo, a, r.local) as number;
+    const dataA = a.dataDoServidorMs as number;
+    const comRecebimento = prazo - (dataA + 1000) - (r.estado.mono - a.recebidoMono);
+    const semMargem = prazo - dataA - (r.estado.mono - a.enviadoMono);
 
     expect(certo).toBeLessThanOrEqual(verdadeiro);
     expect(comRecebimento).toBeGreaterThan(certo); // o erro de usar o recebimento é MOSTRAR mais tempo
     expect(semMargem).toBeGreaterThan(certo); // o de esquecer o +1000 também
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// LIMITE B (D262): `tempoRestanteSegundos` das respostas de tentativa, válido mesmo sem o cabeçalho `Date`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('limite B do relógio (tempoRestanteSegundos, D262)', () => {
+  const TENTATIVA = 'tentativa-1';
+  const agoraEm = (mono: number, parede = 1_700_000_000_000) => relogioDeTeste(mono, parede).local;
+
+  it('deve valer sozinho quando a resposta vem SEM Date: restante = segundos x 1000 - (t - s)', () => {
+    const a = criarAmostra(1000, 5000, 1100, null, {
+      tentativaId: TENTATIVA,
+      tempoRestanteSegundos: 120,
+    }) as Amostra;
+
+    expect(a).not.toBeNull();
+    expect(a.dataDoServidorMs).toBeNull();
+    // agora = 4000 (monotônico) e 8000 (parede): decorrido desde o ENVIO = 3000 ms
+    expect(restanteMinimoDaAmostra(null, a, agoraEm(4000, 8000), TENTATIVA)).toBe(120_000 - 3000);
+    // o prazo NÃO é preciso para o B
+    expect(restanteMinimoDaAmostra(999_999_999, a, agoraEm(4000, 8000), TENTATIVA)).toBe(117_000);
+  });
+
+  it('deve contar o decorrido desde o ENVIO (nunca desde o recebimento) e pelo MAIOR entre monotônico e parede', () => {
+    const a = criarAmostra(1000, 5000, 3000, null, {
+      tentativaId: TENTATIVA,
+      tempoRestanteSegundos: 60,
+    }) as Amostra;
+
+    // monotônico parado (aparelho dormiu): quem manda é o relógio de parede
+    expect(restanteMinimoDaAmostra(null, a, agoraEm(1000, 35_000), TENTATIVA)).toBe(
+      60_000 - 30_000,
+    );
+    // com recebimento (errado) daria 2000 ms a mais
+    expect(restanteMinimoDaAmostra(null, a, agoraEm(6000, 5000), TENTATIVA)).toBe(60_000 - 5000);
+  });
+
+  it('deve usar o MENOR entre A (Date) e B (tempoRestanteSegundos) quando a amostra tem os dois', () => {
+    const prazo = 100_000;
+    const so = (segundos: number, date: number | null) =>
+      criarAmostra(0, 0, 100, date === null ? null : gmt(date), {
+        tentativaId: TENTATIVA,
+        tempoRestanteSegundos: segundos,
+      }) as Amostra;
+    const agora = agoraEm(0, 0);
+
+    // A = 100000 - (10000 + 1000) = 89000; B = 50 s = 50000: vale B (o menor)
+    expect(restanteMinimoDaAmostra(prazo, so(50, 10_000), agora, TENTATIVA)).toBe(50_000);
+    // A = 100000 - (60000 + 1000) = 39000; B = 80 s = 80000: vale A (o menor)
+    expect(restanteMinimoDaAmostra(prazo, so(80, 60_000), agora, TENTATIVA)).toBe(39_000);
+  });
+
+  it('deve ignorar a amostra sem Date e sem tempoRestanteSegundos válido', () => {
+    expect(criarAmostra(0, 0, 100, null)).toBeNull();
+    expect(
+      criarAmostra(0, 0, 100, null, { tentativaId: TENTATIVA, tempoRestanteSegundos: null }),
+    ).toBeNull();
+    expect(
+      criarAmostra(0, 0, 100, 'ontem', {
+        tentativaId: TENTATIVA,
+        tempoRestanteSegundos: undefined,
+      }),
+    ).toBeNull();
+    for (const invalido of [-1, 1.5, Number.NaN, Infinity, 2 ** 60]) {
+      expect(
+        criarAmostra(0, 0, 100, null, { tentativaId: TENTATIVA, tempoRestanteSegundos: invalido }),
+      ).toBeNull();
+    }
+    // com Date válido, o restante inválido só é ignorado (vale o A)
+    const a = criarAmostra(0, 0, 100, gmt(5000), {
+      tentativaId: TENTATIVA,
+      tempoRestanteSegundos: -5,
+    });
+    expect(a).toMatchObject({ dataDoServidorMs: 5000 });
+    expect(a?.restanteDoServidorMs ?? null).toBeNull();
+  });
+
+  it('deve valer só para a tentativa de que veio (o B de outra tentativa nunca é usado)', () => {
+    const a = criarAmostra(0, 0, 100, null, {
+      tentativaId: TENTATIVA,
+      tempoRestanteSegundos: 300,
+    }) as Amostra;
+
+    expect(restanteMinimoDaAmostra(null, a, agoraEm(0, 0), 'outra-tentativa')).toBeNull();
+    expect(restanteMinimoDaAmostra(null, a, agoraEm(0, 0))).toBeNull();
+    expect(restanteMinimoMs(null, [a], agoraEm(0, 0), 'outra-tentativa')).toBeNull();
+  });
+
+  it('deve tomar a MENOR entre as amostras da janela também com B', () => {
+    const b = (segundos: number, envio: number) =>
+      criarAmostra(envio, envio, envio + 50, null, {
+        tentativaId: TENTATIVA,
+        tempoRestanteSegundos: segundos,
+      }) as Amostra;
+    const velha = b(100, 0); // restante 100 s lá atrás
+    const nova = b(90, 20_000); // 90 s em t=20 s: menor que 100 s - 20 s? não: 70 s vale a velha
+    const agora = agoraEm(20_000, 20_000);
+
+    expect(restanteMinimoMs(null, [velha, nova], agora, TENTATIVA)).toBe(
+      Math.min(100_000 - 20_000, 90_000),
+    );
+  });
+
+  it('deve o relógio ler tempoRestanteSegundos do corpo do GET /tentativas/{id} e do POST /tentativas (e só deles)', async () => {
+    const ID = '11111111-1111-4111-8111-111111111111';
+    const r = relogioDeTeste(0, 1_700_000_000_000);
+    const relogio = criarRelogioDoServidor({ relogio: r.local });
+    const corpo = (extra: object = {}) =>
+      new Response(JSON.stringify({ id: ID, tempoRestanteSegundos: 90, ...extra }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }, // SEM Date
+      });
+    const via = async (metodo: string, caminho: string, resposta: Response) => {
+      const pedido = new Request(`http://localhost:8099${caminho}`, { method: metodo });
+      relogio.aoEnviar(pedido);
+      relogio.aoReceber(pedido, resposta);
+      await new Promise((resolver) => setTimeout(resolver, 0));
+    };
+
+    await via('GET', `/api/v1/tentativas/${ID}`, corpo());
+    expect(relogio.amostras()).toHaveLength(1);
+    expect(relogio.restanteMinimoMs(null, ID)).toBe(90_000);
+
+    await via('POST', '/api/v1/tentativas', corpo());
+    expect(relogio.amostras()).toHaveLength(2);
+
+    // outras rotas: sem Date a amostra é ignorada, mesmo que o corpo traga o campo
+    await via('POST', `/api/v1/tentativas/${ID}/finalizar`, corpo());
+    await via('PUT', `/api/v1/tentativas/${ID}/respostas/q1`, corpo());
+    await via('GET', '/api/v1/tentativas', corpo()); // a lista não é uma tentativa
+    expect(relogio.amostras()).toHaveLength(2);
+  });
+
+  it('deve ignorar corpo ilegível ou com valor inválido e cair para o Date, se houver', async () => {
+    const ID = '11111111-1111-4111-8111-111111111111';
+    const r = relogioDeTeste(0, 1_700_000_000_000);
+    const relogio = criarRelogioDoServidor({ relogio: r.local });
+    const via = async (resposta: Response) => {
+      const pedido = new Request(`http://localhost:8099/api/v1/tentativas/${ID}`);
+      relogio.aoEnviar(pedido);
+      relogio.aoReceber(pedido, resposta);
+      await new Promise((resolver) => setTimeout(resolver, 0));
+    };
+
+    await via(new Response('não é json', { status: 200 })); // sem Date, sem corpo: ignorada
+    await via(
+      new Response(JSON.stringify({ id: ID, tempoRestanteSegundos: 'muito' }), { status: 200 }),
+    );
+    expect(relogio.amostras()).toHaveLength(0);
+
+    await via(new Response('não é json', { status: 200, headers: { Date: gmt(5000) } })); // com Date: vale o A
+    expect(relogio.amostras()).toHaveLength(1);
+    expect(relogio.amostras()[0]?.restanteDoServidorMs ?? null).toBeNull();
+  });
+});
+
+// A mesma propriedade, agora com o servidor devolvendo também `tempoRestanteSegundos` e, em parte dos cenários, SEM o `Date`.
+const SEMENTE_B = 20261210;
+
+describe(`propriedade do relógio com o limite B (semente ${SEMENTE_B}, ${CENARIOS} cenários)`, () => {
+  it('deve NUNCA mostrar mais tempo do que o verdadeiro e errar por pouco para menos, com e sem Date', () => {
+    const aleatorio = mulberry32(SEMENTE_B);
+    const violacoes: Violacao[] = [];
+    let semDate = 0;
+    let soB = 0;
+    let piorFalta = 0;
+    let piorExcesso = -Infinity;
+
+    for (let cenario = 0; cenario < CENARIOS; cenario++) {
+      const inicio = 1_700_000_000_000 + Math.floor(aleatorio() * 1e9);
+      const duracao = 60_000 + aleatorio() * 10_800_000;
+      const prazo = inicio + duracao;
+      const quantas = 1 + Math.floor(aleatorio() * 10);
+      const envios = Array.from(
+        { length: quantas },
+        () => inicio + aleatorio() * duracao * 0.95,
+      ).sort((a, b) => a - b);
+      const faltaDoDate = aleatorio() < 0.5; // metade dos cenários: o cabeçalho Date não chega (proxy que o remove)
+      if (faltaDoDate) semDate++;
+
+      const registros = envios.map((envio) => {
+        const ida = aleatorio() * 3000;
+        const volta = aleatorio() * 3000;
+        const carimbo = envio + ida; // quando o servidor gerou a resposta
+        return {
+          envio,
+          chegada: carimbo + volta,
+          rtt: ida + volta,
+          data: Math.floor(carimbo / 1000) * 1000,
+          // o que o servidor devolve: para baixo e nunca negativo
+          segundos: Math.max(0, Math.floor((prazo - carimbo) / 1000)),
+          semDate: faltaDoDate || aleatorio() < 0.2,
+        };
+      });
+      registros.sort((a, b) => a.chegada - b.chegada);
+
+      let agora = inicio;
+      const relogio = criarRelogioDoServidor({
+        relogio: { mono: () => agora, parede: () => agora },
+      });
+      const aceitas: typeof registros = [];
+      for (const r of registros) {
+        const a = criarAmostra(r.envio, r.envio, r.chegada, r.semDate ? null : gmt(r.data), {
+          tentativaId: 'T',
+          tempoRestanteSegundos: r.segundos,
+        });
+        if (a !== null) aceitas.push(r);
+        relogio.registrar(a);
+      }
+      const naJanela = aceitas.slice(-MAXIMO_DE_AMOSTRAS);
+      if (naJanela.length === 0) continue; // todas as amostras tinham RTT acima de 5 s
+      if (naJanela.every((r) => r.semDate)) soB++;
+
+      const ultima = Math.max(...registros.map((r) => r.chegada));
+      agora = ultima + aleatorio() * Math.max(1, prazo + 600_000 - ultima);
+      const verdadeiro = prazo - agora;
+      const estimado = relogio.restanteMinimoMs(prazo, 'T') as number;
+      const maiorRtt = Math.max(...naJanela.map((r) => r.rtt));
+      const falta = verdadeiro - estimado;
+      piorFalta = Math.max(piorFalta, falta);
+      piorExcesso = Math.max(piorExcesso, estimado - verdadeiro);
+      const exibido = Math.floor(Math.max(0, estimado) / 1000) * 1000;
+
+      const registrar = (regra: string, detalhe: Record<string, number>) =>
+        violacoes.push({ semente: SEMENTE_B, cenario, regra, detalhe });
+      // (a) nunca mais tempo do que o verdadeiro (relógio local sem deriva aqui: o ajuste de 1 ms é só arredondamento)
+      if (estimado > verdadeiro + 1)
+        registrar('a: estimado > verdadeiro', { estimado, verdadeiro });
+      if (exibido > Math.max(0, verdadeiro) + 1)
+        registrar('a: exibido > verdadeiro', { exibido, verdadeiro });
+      // (b) a falta é no máximo 1000 ms + o maior RTT da janela
+      if (falta > 1000 + maiorRtt + 1)
+        registrar('b: falta > 1000 + maior RTT', { falta, maiorRtt });
+    }
+
+    process.stdout.write(
+      `    [propriedade B] semente ${SEMENTE_B}: ${CENARIOS} cenários (${semDate} sem Date, ${soB} com a janela só em B); ` +
+        `pior falta ${Math.round(piorFalta)} ms; maior excesso ${Math.round(piorExcesso)} ms\n`,
+    );
+    expect(violacoes.slice(0, 3)).toEqual([]);
+    expect(soB).toBeGreaterThan(CENARIOS / 4); // a propriedade precisa de fato exercitar o B sozinho
   });
 });

@@ -380,6 +380,15 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Marcas de revisão:** só em memória (somem ao recarregar); a fatia 5 as persiste em IndexedDB junto da fila (migração v2).
 - **Próxima:** 4d (finalizar e tela final), só depois da revisão da 4c.
 
+### Sprint 4, fatia 4d (finalizar a prova e tela final), branch `feat/web-prova-finalizar`
+
+- **O que é:** o relógio ganhou o limite B (`tempoRestanteSegundos`, sem depender do `Date`, D262); o botão "Finalizar prova" (painel do mapa e rodapé da última questão) abre a MESMA confirmação em linha (D264) com contagens e a conferência com o servidor (GET de 2 s; "Ver o que está salvo" ou "Finalizar mesmo assim", D265); confirmar roda a MESMA máquina do 0:00 (`fimDoTempo.finalizarAgora`, single-flight, sem repetir a conferência do tempo); o 200 do finalizar passa pela lista branca (nota, total, acertos, erros, emBranco) e a tela final substitui a prova ("Prova enviada" ou "O tempo acabou", D263).
+- **Reabrir encerrada (D266):** o GET traz só `nota` (sem total, acertos, erros, emBranco): continua o aviso "Esta tentativa já terminou"; a tela final só existe na sessão em que veio o 200 do finalizar.
+- **Critério para a fatia 8 (navegador real):** o alerta de 5 min e 1 min do contador não pode quebrar a barra superior em 360 px.
+- **A rota agora está COMPLETA para uso online em uma aba, mas continua NÃO pronta para alunos reais:** faltam a fila offline em IndexedDB e uma aba por prova (5), o resultado com gabarito e o histórico (6), PWA e CSP (7), o navegador real e os celulares (8), o texto alternativo das imagens e a decisão de LGPD/menores (D24).
+- **Marcas de revisão:** continuam só em memória; a fatia 5 as persiste junto da fila.
+- **Próxima:** 5 (fila offline em IndexedDB e uma aba por prova), com PLANO antes do código, só depois da revisão da 4d.
+
 ## Pendências
 
 - **EXPOSTO até o Módulo 17 (rodar só em localhost, aviso no `README.md`):** não há HTTPS nem HSTS, nem proxy confiável atrás de balanceador, nem deploy. O Módulo 13A fechou o limite de tentativas e o 13B fechou o refresh (guardado e rotacionado), o logout e a troca de senha. O Módulo 11 fechou: a escrita do catálogo é só ADMIN, o STUDENT só vê ativos, GUARDIAN não faz nada, rota nova nasce negada e o CORS é por lista. O admin nasce no bootstrap (Módulo 12).
