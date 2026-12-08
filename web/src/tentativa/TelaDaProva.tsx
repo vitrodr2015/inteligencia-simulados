@@ -13,6 +13,7 @@ import { Prova } from './Prova';
 import estilos from './Prova.module.css';
 import { TelaFinal } from './TelaFinal';
 import { useFilaDeRespostas } from './useFilaDeRespostas';
+import { useAoSairDeVerdade } from './useAoSairDeVerdade';
 import { useFimDoTempo } from './useFimDoTempo';
 import { usePosseDaProva } from './usePosseDaProva';
 
@@ -36,7 +37,7 @@ export function TelaDaProva({ id }: { id: string }) {
     // Outra aba é a dona: nada é lido do disco, nada é pedido e nada é enviado; esta aba assume sozinha quando ela sair.
     return (
       <>
-        <h1>{textos.tentativa.titulo}</h1>
+        <h1>{textos.tentativa.outraAba.titulo}</h1>
         <p role="status">{textos.tentativa.outraAba.aviso}</p>
         <p>
           <Link to="/">{textos.tentativa.voltar}</Link>
@@ -45,15 +46,25 @@ export function TelaDaProva({ id }: { id: string }) {
     );
   }
   return (
-    <>
-      {posse.assumiu() && <p role="status">{textos.tentativa.outraAba.assumiu}</p>}
-      <ProvaDaAbaDona
-        id={id}
-        contaId={contaId}
-        assumiu={posse.assumiu()}
-        aoTelaFinal={posse.liberar}
-      />
-    </>
+    <ProvaDaAbaDona
+      id={id}
+      contaId={contaId}
+      assumiu={posse.assumiu()}
+      aoTelaFinal={posse.liberar}
+    />
+  );
+}
+
+/** O título da prova com o foco, enquanto a aba que acabou de ASSUMIR carrega (depois, o foco vai UMA vez para o título da questão). */
+function TituloQueRecebeOFoco() {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <h1 ref={ref} tabIndex={-1}>
+      {textos.tentativa.titulo}
+    </h1>
   );
 }
 
@@ -89,9 +100,14 @@ function ProvaDaAbaDona({
       )}
       {/* A fila é lida do disco ANTES do primeiro GET e da prova (D271). */}
       {disco.carga !== 'pronta' ? (
-        <p role="status">
-          {disco.bloqueada ? textos.tentativa.armazenamento.bloqueado : textos.tentativa.carregando}
-        </p>
+        <>
+          {assumiu && <TituloQueRecebeOFoco />}
+          <p role="status">
+            {disco.bloqueada
+              ? textos.tentativa.armazenamento.bloqueado
+              : textos.tentativa.carregando}
+          </p>
+        </>
       ) : (
         <ProvaDaTentativa
           id={id}
@@ -175,15 +191,9 @@ function ProvaDaTentativa({
   useEffect(() => {
     if (telaFinal) aoTelaFinal();
   }, [telaFinal, aoTelaFinal]);
-  // Ao ASSUMIR a prova de outra aba, o foco vai para o título depois que a prova carregou.
-  const tituloRef = useRef<HTMLHeadingElement>(null);
-  const focouAoAssumir = useRef(false);
-  useEffect(() => {
-    if (!assumiu || focouAoAssumir.current || dados === undefined) return;
-    if (tituloRef.current === null) return;
-    focouAoAssumir.current = true;
-    tituloRef.current.focus();
-  }, [assumiu, dados]);
+  // SAIR DE VERDADE da tela final (o link ou a rota) apaga a fila e as marcas da tentativa (D273). Nunca na MONTAGEM: o StrictMode
+  // monta, desmonta e monta de novo, e o apagamento só vale se o componente não voltou a montar.
+  useAoSairDeVerdade(telaFinal, () => void fila.limparAoSairDaTelaFinal());
   const retomou = useRef(false);
   useEffect(() => {
     if (dados === undefined) return;
@@ -236,7 +246,12 @@ function ProvaDaTentativa({
         </>
       );
     }
-    return <p role="status">{textos.tentativa.carregando}</p>;
+    return (
+      <>
+        {assumiu && <TituloQueRecebeOFoco />}
+        <p role="status">{textos.tentativa.carregando}</p>
+      </>
+    );
   }
 
   if (
@@ -244,11 +259,14 @@ function ProvaDaTentativa({
     !fila.temEscolhaLocal() &&
     fim.estado().fase === 'contando'
   ) {
-    // Abriu uma tentativa que já terminou: nada é enviado e nenhuma alternativa fica habilitada.
+    // Abriu uma tentativa que já terminou: nada é enviado e nenhuma alternativa fica habilitada. As respostas que ficaram pendentes
+    // no disco e foram descartadas são ditas UMA vez por abertura (D273), com os números das questões.
+    const naoEnviadas = fila.numerosDescartados();
     return (
       <>
         <h1>{textos.tentativa.titulo}</h1>
         <p role="status">{textos.tentativa.encerrada}</p>
+        {naoEnviadas.length > 0 && <p role="status">{textos.tentativa.naoEnviadas(naoEnviadas)}</p>}
         {voltar}
       </>
     );
@@ -282,9 +300,11 @@ function ProvaDaTentativa({
 
   return (
     <>
-      <h1 ref={tituloRef} tabIndex={-1}>
-        {textos.tentativa.titulo}
-      </h1>
+      <h1>{textos.tentativa.titulo}</h1>
+      {/* Ao assumir a prova de outra aba: aviso curto (suprimido se a tentativa já terminou, que tem o seu aviso). */}
+      {assumiu && dados.status === 'EM_ANDAMENTO' && (
+        <p role="status">{textos.tentativa.outraAba.assumiu}</p>
+      )}
       {consulta.isError && (
         <div role="alert">
           <p>{textos.tentativa.erroAoAtualizar}</p>
@@ -300,6 +320,8 @@ function ProvaDaTentativa({
         fim={fim}
         marcasIniciais={fila.marcasCarregadas()}
         aoMudarMarcas={fila.gravarMarcas}
+        semRede={fila.semRede()}
+        focarTituloAoMontar={assumiu}
       />
       {/* No fim e na falha o link já está DENTRO do aviso (D264): um só, não dois. */}
       {fim.estado().fase !== 'terminou' && fim.estado().fase !== 'falhou' && voltar}

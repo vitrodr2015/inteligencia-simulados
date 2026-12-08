@@ -1,6 +1,10 @@
 import { criarFilaEmMemoria, type OpcoesDaFila } from '../tentativa/filaEmMemoria';
 import type { ArmazenamentoDaFila } from './armazenamentoDaFila';
+import { registrarGravador } from './lotesEmAberto';
 import { criarPersistencia, type TemposDaFila } from './persistenciaDaFila';
+
+/** Entre duas rodadas de reenvio disparadas por evento (`online`, `visibilitychange`) passa no mínimo isto (D272): rajada não vira laço. */
+export const INTERVALO_MINIMO_DA_RODADA_MS = 1000;
 
 // A FILA PERSISTENTE (fatia 5a, D268, D269 e D271): a fila em memória da 4b ligada ao disco. A interface `FilaDeRespostas` NÃO muda;
 // aqui só se acrescenta o que a tela precisa para RETOMAR depois de recarregar (carregar antes do primeiro GET, descartar o que o
@@ -30,6 +34,11 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
   let carregadas = 0;
   let descartadas = 0;
   let idsCarregados: readonly string[] = [];
+  /** O `retomar` (depois do GET) já aconteceu: antes disso nenhum evento manda enviar o que veio do disco. */
+  let retomada = false;
+  let semRede = false;
+  let ultimaRodada = Number.NEGATIVE_INFINITY;
+  let desregistrar: (() => void) | null = null;
   let numerosDescartados: readonly number[] = [];
   let marcas: readonly string[] = [];
   let carga: Promise<void> | null = null;
@@ -80,7 +89,9 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
         })),
       );
       carregadas = lido.pendentes.length;
-      idsCarregados = lido.pendentes.map((r) => r.questaoId);
+      // Os `pendente` e os `naoContada` (a tentativa encerrou antes de elas chegarem): se o GET mostrar a tentativa encerrada, são
+      // todas "não enviadas a tempo" (D273).
+      idsCarregados = [...lido.pendentes, ...lido.naoContadas].map((r) => r.questaoId);
       marcas = lido.marcas;
     } catch {
       // Falha de LEITURA (ou banco bloqueado por mais de 5 s): descarta o que não pôde ler, segue em memória e avisa.
@@ -90,6 +101,8 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
   }
 
   function carregarDoDisco(): Promise<void> {
+    // Esta fila entra no registro dos lotes em aberto (o logout manda gravar todos antes de contar o que está pendente).
+    desregistrar ??= registrarGravador(() => persistencia.gravarJa());
     carga ??= lerDoDisco();
     return carga;
   }
@@ -105,7 +118,50 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
     },
 
     /** Reenvia o que veio do disco, depois do GET (conta conferida, recuo e Retry-After de sempre). */
-    retomar: () => fila.retomar(),
+    retomar() {
+      retomada = true;
+      fila.retomar();
+    },
+
+    /**
+     * Uma rodada de reenvio por EVENTO (`online`, `visibilitychange` visível; D272): `tentarAgora()`, no máximo uma por
+     * `INTERVALO_MINIMO_DA_RODADA_MS`. Nada sai antes do `retomar` (o GET ainda não confirmou que a tentativa segue aberta) nem com a
+     * fila encerrada ou descartada. Devolve se a rodada aconteceu.
+     */
+    rodadaPorEvento(): boolean {
+      if (!retomada || fila.encerramento() !== null) return false;
+      const agora = opcoes.agora();
+      if (agora - ultimaRodada < INTERVALO_MINIMO_DA_RODADA_MS) return false;
+      ultimaRodada = agora;
+      fila.tentarAgora();
+      return true;
+    },
+
+    /**
+     * O navegador avisou `offline`/`online`. É só uma DICA (`navigator.onLine` mente): `offline` NÃO para nada, só adianta o aviso
+     * "Sem conexão"; `online` o desliga. O envio continua dependendo do resultado real de cada PUT.
+     */
+    informarRede(online: boolean) {
+      if (semRede === !online) return;
+      semRede = !online;
+      mudar({});
+    },
+    semRede: (): boolean => semRede,
+
+    /**
+     * O aluno SAIU de verdade da tela final (D273): apaga a fila e as marcas dessa tentativa do disco. Só a aba que foi dona dela chama
+     * isto. Não toca em nada de outra tentativa nem de outra conta.
+     */
+    async limparAoSairDaTelaFinal(): Promise<void> {
+      await persistencia.descartarTentativa();
+    },
+
+    /** A fila sai de cena: a memória se esvazia (o disco não) e ela deixa o registro dos lotes em aberto. */
+    descarregar() {
+      desregistrar?.();
+      desregistrar = null;
+      fila.descarregar();
+    },
 
     /**
      * O GET mostrou a tentativa ENCERRADA: descarta a fila e as marcas dela no disco SEM reenviar nada, e guarda quantas respostas
@@ -114,7 +170,7 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
      */
     descartarEncerrada(ordemDasQuestoes: readonly string[] = []): Promise<void> {
       descarte ??= (async () => {
-        descartadas = carregadas;
+        descartadas = idsCarregados.length;
         numerosDescartados = idsCarregados
           .map((id) => ordemDasQuestoes.indexOf(id) + 1)
           .filter((numero) => numero > 0)
@@ -134,7 +190,7 @@ export function criarFilaPersistente(opcoes: OpcoesDaFilaPersistente) {
     },
 
     /** Grava o lote já (pagehide e visibilitychange oculto): melhor esforço, sem esperar. */
-    gravarJa: () => persistencia.gravarJa(),
+    gravarJa: (): Promise<void> => persistencia.gravarJa(),
 
     estadoDoDisco: (): EstadoDoDisco => estado,
     ouvirEstadoDoDisco(aoMudar: () => void) {

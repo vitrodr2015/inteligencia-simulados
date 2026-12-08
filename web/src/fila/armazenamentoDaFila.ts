@@ -25,13 +25,21 @@ export type OperacaoDaFila =
       readonly sequencia: number;
     }
   | { readonly tipo: 'gravarMarcas'; readonly registro: RegistroDeMarcas }
-  | { readonly tipo: 'apagarMarcas'; readonly contaId: string; readonly tentativaId: string };
+  | { readonly tipo: 'apagarMarcas'; readonly contaId: string; readonly tentativaId: string }
+  /** A tentativa encerrou (D273): o que ainda estava `pendente` vira `naoContada` NO DISCO (a alternativa e a sequência ficam). */
+  | {
+      readonly tipo: 'naoContadasDaTentativa';
+      readonly contaId: string;
+      readonly tentativaId: string;
+    };
 
 export interface CargaDoDisco {
   /** Só os `pendente` VÁLIDOS da conta e da tentativa pedidas. */
   readonly pendentes: readonly RegistroDaFila[];
   /** Os ids das questões marcadas para revisar. */
   readonly marcas: readonly string[];
+  /** Os `naoContada` VÁLIDOS da mesma conta e tentativa (a tentativa encerrou antes de elas chegarem: D273). Só para a mensagem. */
+  readonly naoContadas: readonly RegistroDaFila[];
 }
 
 export interface OpcoesDaCarga {
@@ -52,8 +60,19 @@ export interface ArmazenamentoDaFila {
   ): Promise<CargaDoDisco>;
   /** Todas as operações do lote numa ÚNICA transação (tudo ou nada). */
   gravarLote(operacoes: readonly OperacaoDaFila[]): Promise<void>;
-  /** Apaga os registros e as marcas de uma tentativa (a que o servidor já encerrou). Devolve quantos `pendente` havia. */
+  /** Apaga os registros e as marcas de uma tentativa (a que o servidor já encerrou). Devolve quantos registros havia. */
   descartarTentativa(contaId: string, tentativaId: string): Promise<number>;
+  /** Quantas respostas `pendente` (não as `naoContada`) a conta tem, em TODAS as tentativas: só o prefixo da conta (D274). */
+  contarPendentesDaConta(contaId: string): Promise<number>;
+  /** Apaga a fila e as marcas da conta inteira, de todas as tentativas ("Sair e perder" e logout sem pendentes). */
+  apagarDaConta(contaId: string): Promise<void>;
+  /** Apaga a fila e as marcas de TODAS as contas menos a dada (outra conta entrou, D274). Só o prefixo decide. */
+  apagarDeOutrasContas(contaId: string): Promise<void>;
+  /**
+   * Limpeza da abertura do app (D275): apaga o que venceu e o que está estragado; com conta (sessão ativa) apaga também o que é de
+   * conta DIFERENTE; sem conta (login) só o vencido e o estragado.
+   */
+  limparNaAbertura(agora: number, contaId: string | null): Promise<void>;
 }
 
 const LETRA = /^[A-E]$/;
@@ -145,17 +164,18 @@ export function criarArmazenamentoDaFila(
 
       // 2) o que se USA: só o prefixo da conta e da tentativa pedidas.
       const pendentes: RegistroDaFila[] = [];
+      const naoContadas: RegistroDaFila[] = [];
       const prefixo = `${chaveDeMarcas(contaId, tentativaId)}:`;
       for (
         let cursor = await fila.openCursor(faixaDe(prefixo));
         cursor;
         cursor = await cursor.continue()
       ) {
-        if (cursor.value.estado === 'pendente') pendentes.push(cursor.value);
+        (cursor.value.estado === 'pendente' ? pendentes : naoContadas).push(cursor.value);
       }
       const doDisco = await marcas.get(chaveDeMarcas(contaId, tentativaId));
       await tx.done;
-      return { pendentes, marcas: doDisco ? [...doDisco.questaoIds] : [] };
+      return { pendentes, naoContadas, marcas: doDisco ? [...doDisco.questaoIds] : [] };
     },
 
     async gravarLote(operacoes) {
@@ -192,6 +212,19 @@ export function criarArmazenamentoDaFila(
           case 'apagarMarcas':
             await marcas.delete(chaveDeMarcas(operacao.contaId, operacao.tentativaId));
             break;
+          case 'naoContadasDaTentativa': {
+            const faixa = faixaDe(`${chaveDeMarcas(operacao.contaId, operacao.tentativaId)}:`);
+            for (
+              let cursor = await fila.openCursor(faixa);
+              cursor;
+              cursor = await cursor.continue()
+            ) {
+              if (cursor.value.estado === 'pendente') {
+                await cursor.update({ ...cursor.value, estado: 'naoContada' });
+              }
+            }
+            break;
+          }
         }
       }
       await tx.done;
@@ -206,6 +239,69 @@ export function criarArmazenamentoDaFila(
       await tx.objectStore('marcas').delete(chaveDeMarcas(contaId, tentativaId));
       await tx.done;
       return quantos;
+    },
+
+    async contarPendentesDaConta(contaId) {
+      const db = await banco.abrir();
+      let quantos = 0;
+      for (
+        let cursor = await db.transaction('fila').store.openCursor(faixaDe(`${contaId}:`));
+        cursor;
+        cursor = await cursor.continue()
+      ) {
+        const valor: unknown = cursor.value;
+        if (
+          ehRegistroDaFila(valor, String(cursor.key)) &&
+          valor.contaId === contaId &&
+          valor.estado === 'pendente'
+        ) {
+          quantos += 1;
+        }
+      }
+      return quantos;
+    },
+
+    async apagarDaConta(contaId) {
+      const db = await banco.abrir();
+      const tx = db.transaction(['fila', 'marcas'], 'readwrite');
+      const faixa = faixaDe(`${contaId}:`);
+      await tx.objectStore('fila').delete(faixa);
+      await tx.objectStore('marcas').delete(faixa);
+      await tx.done;
+    },
+
+    async apagarDeOutrasContas(contaId) {
+      const db = await banco.abrir();
+      const tx = db.transaction(['fila', 'marcas'], 'readwrite');
+      const meu = `${contaId}:`;
+      for (const nome of ['fila', 'marcas'] as const) {
+        const loja = tx.objectStore(nome);
+        for (let cursor = await loja.openCursor(); cursor; cursor = await cursor.continue()) {
+          if (!String(cursor.key).startsWith(meu)) await cursor.delete();
+        }
+      }
+      await tx.done;
+    },
+
+    async limparNaAbertura(agora, contaId) {
+      const db = await banco.abrir();
+      const tx = db.transaction(['fila', 'marcas'], 'readwrite');
+      const meu = contaId === null ? null : `${contaId}:`;
+      const fila = tx.objectStore('fila');
+      for (let cursor = await fila.openCursor(); cursor; cursor = await cursor.continue()) {
+        const valor: unknown = cursor.value;
+        const chave = String(cursor.key);
+        const lixo = !ehRegistroDaFila(valor, chave) || valor.validaAte < agora;
+        if (lixo || (meu !== null && !chave.startsWith(meu))) await cursor.delete();
+      }
+      const marcas = tx.objectStore('marcas');
+      for (let cursor = await marcas.openCursor(); cursor; cursor = await cursor.continue()) {
+        const valor: unknown = cursor.value;
+        const chave = String(cursor.key);
+        const lixo = !ehRegistroDeMarcas(valor, chave) || valor.validaAte < agora;
+        if (lixo || (meu !== null && !chave.startsWith(meu))) await cursor.delete();
+      }
+      await tx.done;
     },
   };
 }
@@ -222,8 +318,15 @@ export function criarArmazenamentoDaFilaEmMemoria(): ArmazenamentoDaFila {
       const pendentes = [...fila]
         .filter(([chave, valor]) => chave.startsWith(prefixo) && valor.estado === 'pendente')
         .map(([, valor]) => valor);
+      const naoContadas = [...fila]
+        .filter(([chave, valor]) => chave.startsWith(prefixo) && valor.estado === 'naoContada')
+        .map(([, valor]) => valor);
       const doDisco = marcas.get(chaveDeMarcas(contaId, tentativaId));
-      return Promise.resolve({ pendentes, marcas: doDisco ? [...doDisco.questaoIds] : [] });
+      return Promise.resolve({
+        pendentes,
+        naoContadas,
+        marcas: doDisco ? [...doDisco.questaoIds] : [],
+      });
     },
     gravarLote(operacoes) {
       for (const operacao of operacoes) {
@@ -239,6 +342,13 @@ export function criarArmazenamentoDaFilaEmMemoria(): ArmazenamentoDaFila {
         } else if (operacao.tipo === 'gravarMarcas') {
           const { registro } = operacao;
           marcas.set(chaveDeMarcas(registro.contaId, registro.tentativaId), registro);
+        } else if (operacao.tipo === 'naoContadasDaTentativa') {
+          const prefixo = `${chaveDeMarcas(operacao.contaId, operacao.tentativaId)}:`;
+          for (const [chave, valor] of [...fila]) {
+            if (chave.startsWith(prefixo) && valor.estado === 'pendente') {
+              fila.set(chave, { ...valor, estado: 'naoContada' });
+            }
+          }
         } else {
           marcas.delete(chaveDeMarcas(operacao.contaId, operacao.tentativaId));
         }
@@ -256,6 +366,36 @@ export function criarArmazenamentoDaFilaEmMemoria(): ArmazenamentoDaFila {
       }
       marcas.delete(chaveDeMarcas(contaId, tentativaId));
       return Promise.resolve(quantos);
+    },
+    contarPendentesDaConta(contaId) {
+      const prefixo = `${contaId}:`;
+      return Promise.resolve(
+        [...fila].filter(([chave, v]) => chave.startsWith(prefixo) && v.estado === 'pendente')
+          .length,
+      );
+    },
+    apagarDaConta(contaId) {
+      const prefixo = `${contaId}:`;
+      for (const chave of [...fila.keys()]) if (chave.startsWith(prefixo)) fila.delete(chave);
+      for (const chave of [...marcas.keys()]) if (chave.startsWith(prefixo)) marcas.delete(chave);
+      return Promise.resolve();
+    },
+    apagarDeOutrasContas(contaId) {
+      const prefixo = `${contaId}:`;
+      for (const chave of [...fila.keys()]) if (!chave.startsWith(prefixo)) fila.delete(chave);
+      for (const chave of [...marcas.keys()]) if (!chave.startsWith(prefixo)) marcas.delete(chave);
+      return Promise.resolve();
+    },
+    limparNaAbertura(agora, contaId) {
+      const meu = contaId === null ? null : `${contaId}:`;
+      for (const [chave, valor] of [...fila]) {
+        if (valor.validaAte < agora || (meu !== null && !chave.startsWith(meu))) fila.delete(chave);
+      }
+      for (const [chave, valor] of [...marcas]) {
+        if (valor.validaAte < agora || (meu !== null && !chave.startsWith(meu)))
+          marcas.delete(chave);
+      }
+      return Promise.resolve();
     },
   };
 }

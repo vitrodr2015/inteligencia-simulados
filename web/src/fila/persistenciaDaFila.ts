@@ -46,8 +46,10 @@ export interface PersistenciaDaFila {
   /** As marcas de revisão da tentativa (lista vazia apaga o registro). */
   gravarMarcas(questaoIds: readonly string[]): void;
   /** Grava o lote JÁ, sem esperar (pagehide e visibilitychange oculto: melhor esforço). */
-  gravarJa(): void;
+  gravarJa(): Promise<void>;
   descartarTentativa(): Promise<number>;
+  /** A tentativa ENCERROU (D273): o que ainda está pendente no disco vira `naoContada` e o lote sai já (um recarregamento pode vir logo). */
+  marcarNaoContadas(): void;
   /** Para a fábrica avisar uma falha que veio de fora (por exemplo, a leitura do carregamento). */
   falhar(): void;
   falhou(): boolean;
@@ -171,7 +173,11 @@ export function criarPersistencia(opcoes: OpcoesDaPersistencia): PersistenciaDaF
       void enfileirar({ tipo: 'gravarMarcas', registro });
     },
 
-    gravarJa() {
+    gravarJa: () => gravar(),
+
+    marcarNaoContadas() {
+      if (falhou) return;
+      void enfileirar({ tipo: 'naoContadasDaTentativa', contaId, tentativaId });
       void gravar();
     },
 

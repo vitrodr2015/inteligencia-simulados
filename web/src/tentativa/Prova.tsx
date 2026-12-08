@@ -39,6 +39,10 @@ interface Propriedades {
   /** As marcas de revisão que vieram do disco (D268; só as de questões desta prova valem) e quem as grava a cada mudança. */
   marcasIniciais?: readonly string[];
   aoMudarMarcas?: (questaoIds: readonly string[]) => void;
+  /** O navegador disse `offline` (só uma dica, D272): adianta o aviso "Sem conexão" para o que está pendente. */
+  semRede?: boolean;
+  /** A aba acabou de ASSUMIR a prova de outra: o foco vai UMA vez para o título da questão ao montar (D270). */
+  focarTituloAoMontar?: boolean;
 }
 
 /** A prova, uma questão por tela. Responder é só `fila.registrar`: a tela não faz PUT (D254). Nunca mostra gabarito (D252). */
@@ -49,6 +53,8 @@ export function Prova({
   fim,
   marcasIniciais = [],
   aoMudarMarcas,
+  semRede = false,
+  focarTituloAoMontar = false,
 }: Propriedades) {
   const { relogio } = useAutenticacao();
   const questoes = useMemo(
@@ -118,6 +124,11 @@ export function Prova({
     tituloRef.current?.scrollIntoView?.({ block: 'start' });
   }, [posicao]);
 
+  // Ao ASSUMIR a prova de outra aba, o foco vai UMA vez para o título da questão (o h1 já o recebeu enquanto carregava).
+  useEffect(() => {
+    if (focarTituloAoMontar) tituloRef.current?.focus();
+  }, [focarTituloAoMontar]);
+
   // "Voltar à prova" devolve o foco ao botão que abriu a confirmação.
   useEffect(() => {
     if (confirmando || !devolverFoco.current) return;
@@ -159,9 +170,12 @@ export function Prova({
 
   const info = fila.estadoDe(questao.questaoId);
   const respondidas = questoes.filter((q) => estaRespondida(fila.estadoDe(q.questaoId))).length;
-  const semConexao = contarSemConexao(
-    fila,
-    questoes.map((q) => q.questaoId),
+  const semConexao = Math.max(
+    contarSemConexao(
+      fila,
+      questoes.map((q) => q.questaoId),
+    ),
+    semRede ? pendentes.length : 0, // o `offline` adianta o aviso, sem esperar o primeiro PUT falhar
   );
   const travada = encerramento !== null || fila.travada();
   const fase = estadoDoFim.fase;

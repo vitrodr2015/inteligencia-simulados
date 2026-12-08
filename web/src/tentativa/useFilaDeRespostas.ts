@@ -46,18 +46,28 @@ export function useFilaDeRespostas({
     fila.reabrir(); // sob o StrictMode o efeito roda, desmonta e roda de novo
     void fila.recarregar(); // lê o disco ANTES de a tela fazer o primeiro GET
     const gravar = () => fila.gravarJa();
-    const aoOcultar = () => {
+    const aoMudarAVisibilidade = () => {
       if (document.visibilityState === 'hidden') fila.gravarJa();
+      else fila.rodadaPorEvento(); // a aba voltou (o aparelho pode ter dormido): UMA rodada, com intervalo mínimo (D272)
     };
+    const aoVoltarARede = () => {
+      fila.informarRede(true);
+      fila.rodadaPorEvento();
+    };
+    const aoPerderARede = () => fila.informarRede(false); // só informa: navigator.onLine é uma dica, nada para
     window.addEventListener('pagehide', gravar);
-    document.addEventListener('visibilitychange', aoOcultar);
+    window.addEventListener('online', aoVoltarARede);
+    window.addEventListener('offline', aoPerderARede);
+    document.addEventListener('visibilitychange', aoMudarAVisibilidade);
     const parar = aoEncerrar(() => {
       fila.gravarJa();
       fila.descarregar();
     });
     return () => {
       window.removeEventListener('pagehide', gravar);
-      document.removeEventListener('visibilitychange', aoOcultar);
+      window.removeEventListener('online', aoVoltarARede);
+      window.removeEventListener('offline', aoPerderARede);
+      document.removeEventListener('visibilitychange', aoMudarAVisibilidade);
       parar();
       fila.gravarJa();
       fila.descarregar();

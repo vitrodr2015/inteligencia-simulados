@@ -67,6 +67,16 @@ export const textos = {
     titulo: (nome: string) => `Olá, ${nome}`,
     sair: 'Sair',
     saindo: 'Saindo…',
+    // A pergunta do logout com respostas ainda não enviadas (D274).
+    sairComPendentes: {
+      rotulo: 'Respostas ainda não enviadas',
+      pergunta: (n: number) =>
+        n === 1
+          ? 'Você tem 1 resposta ainda não enviada. Se sair agora, ela será perdida.'
+          : `Você tem ${n} respostas ainda não enviadas. Se sair agora, elas serão perdidas.`,
+      voltar: 'Voltar',
+      sairEPerder: 'Sair e perder',
+    },
     soAlunos: 'Este aplicativo é para alunos. Esta conta não tem provas para fazer aqui.',
   },
   provas: {
@@ -184,9 +194,19 @@ export const textos = {
       new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(valor),
     // UMA aba por prova (fatia 5b, D270).
     outraAba: {
+      titulo: 'Prova aberta em outra aba',
       aviso: 'Esta prova já está aberta em outra aba ou janela. Feche a outra para continuar aqui.',
       assumiu: 'Esta aba assumiu a prova',
     },
+    // As respostas que não foram enviadas a tempo (D273): números das questões em ordem crescente.
+    naoEnviadas: (numeros: readonly number[]): string =>
+      numeros.length === 1
+        ? `1 resposta não foi enviada a tempo e não foi contada (questão ${String(numeros[0])}).`
+        : `${numeros.length} respostas não foram enviadas a tempo e não foram contadas (questões ${
+            numeros.length <= 1
+              ? numeros.join('')
+              : `${numeros.slice(0, -1).join(', ')} e ${String(numeros[numeros.length - 1])}`
+          }).`,
     // O armazenamento em disco da fila (fatia 5a, D275).
     armazenamento: {
       falhou: 'As respostas não ficarão guardadas se você fechar esta página.',

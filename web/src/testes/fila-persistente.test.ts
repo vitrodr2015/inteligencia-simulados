@@ -89,12 +89,11 @@ function montar(
 /** O armazenamento do teste, que registra a ordem dos eventos e deixa o teste mexer em cada operação. */
 function armazenamentoEspiao(base: ArmazenamentoDaFila, ordem: string[]) {
   const espiao = {
+    ...base,
     gravarLote: vi.fn(async (operacoes: Parameters<ArmazenamentoDaFila['gravarLote']>[0]) => {
       ordem.push('gravar');
       await base.gravarLote(operacoes);
     }),
-    carregar: base.carregar.bind(base),
-    descartarTentativa: base.descartarTentativa.bind(base),
   };
   return espiao satisfies ArmazenamentoDaFila;
 }
@@ -444,7 +443,11 @@ describe('retomar: carregar do disco antes do GET (D271)', () => {
     expect(m.fila.temEscolhaLocal()).toBe(false);
     expect(m.fila.marcasCarregadas()).toEqual([]);
     expect(m.fila.descartadasNoCarregamento()).toBe(2); // a 5c mostrará "N respostas não foram enviadas a tempo"
-    expect(await arm.carregar(CONTA, TENTATIVA, AGORA)).toEqual({ pendentes: [], marcas: [] });
+    expect(await arm.carregar(CONTA, TENTATIVA, AGORA)).toEqual({
+      pendentes: [],
+      naoContadas: [],
+      marcas: [],
+    });
   });
 
   it('deve RECARREGAR (nova instância sobre o mesmo banco) e achar o que a primeira deixou pendente', async () => {
@@ -491,9 +494,13 @@ describe('persistência: o limite e a falha isolados', () => {
     const ligou = vi.fn();
     const p = criarPersistencia({
       armazenamento: {
-        carregar: () => Promise.resolve({ pendentes: [], marcas: [] }),
+        carregar: () => Promise.resolve({ pendentes: [], naoContadas: [], marcas: [] }),
         gravarLote: () => Promise.reject(new Error('x')),
         descartarTentativa: () => Promise.resolve(0),
+        contarPendentesDaConta: () => Promise.resolve(0),
+        apagarDaConta: () => Promise.resolve(),
+        apagarDeOutrasContas: () => Promise.resolve(),
+        limparNaAbertura: () => Promise.resolve(),
       },
       contaId: CONTA,
       tentativaId: TENTATIVA,

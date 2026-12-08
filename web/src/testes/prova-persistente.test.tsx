@@ -243,6 +243,7 @@ describe('retomar depois de recarregar', () => {
     await waitFor(async () =>
       expect(await aba.armazenamentoDaFila.carregar(CONTA, ID, AGORA)).toEqual({
         pendentes: [],
+        naoContadas: [],
         marcas: [],
       }),
     );

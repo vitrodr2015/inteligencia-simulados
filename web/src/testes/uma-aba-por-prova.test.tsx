@@ -151,6 +151,7 @@ function armazenamentoEspiao(nomeDoBanco: string) {
   const base = criarArmazenamentoDaFila(abrirBanco(nomeDoBanco));
   const acessos: string[] = [];
   const espiao: ArmazenamentoDaFila = {
+    ...base,
     carregar: (...args) => {
       acessos.push('carregar');
       return base.carregar(...args);
@@ -255,8 +256,9 @@ describe('a segunda aba da mesma prova', () => {
     expect(s.gets).toBeGreaterThan(getsAntes); // o GET de uma montagem nova
     await waitFor(() => expect(s.puts).toContain(`${Q1}:{"alternativa":"C"}`)); // o pendente do disco foi retomado
     expect(segunda.na.getByRole('radio', { name: /^C\) / })).toBeChecked();
+    // TROCADO NA 5c (decisão 1 da 5b): enquanto carrega o foco está no h1; DEPOIS de carregar vai UMA vez para o título da questão.
     expect(
-      segunda.na.getByRole('heading', { level: 1, name: textos.tentativa.titulo }),
+      segunda.na.getByRole('heading', { level: 2, name: textos.tentativa.tituloDaQuestao(1, 2) }),
     ).toHaveFocus();
     expect(locks.donos()).toEqual([NOME_DO_LOCK]); // a segunda é a dona agora
   });

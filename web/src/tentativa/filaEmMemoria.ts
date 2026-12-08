@@ -276,6 +276,7 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
   function encerrar(motivo: MotivoDeEncerramento | null) {
     if (descartada || encerramento !== null) return;
     encerramento = { motivo };
+    opcoes.persistencia?.marcarNaoContadas(); // D273: o que não está confirmado vira "não contada" TAMBÉM no disco
     for (const registro of registros.values()) {
       limparTemporizador(registro);
       // O que está a caminho espera a própria resposta (pode ter chegado a tempo); o resto não chegou e não conta.
