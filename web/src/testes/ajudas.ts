@@ -1,6 +1,8 @@
 import { HttpResponse } from 'msw';
 import { criarCliente } from '../api/cliente';
-import { criarArmazenamento } from '../sessao/armazenamento';
+import { criarArmazenamentoDaFila, type ArmazenamentoDaFila } from '../fila/armazenamentoDaFila';
+import type { TemposDaFila } from '../fila/persistenciaDaFila';
+import { abrirBanco, criarArmazenamento } from '../sessao/armazenamento';
 import { criarBloqueio, type Gerenciador } from '../sessao/bloqueio';
 import { criarCanal } from '../sessao/canal';
 import type { RelogioDoServidor } from '../relogio/relogioDoServidor';
@@ -89,13 +91,21 @@ export function criarAba(
     banco?: string;
     /** O relógio do servidor da aba (os testes do 0:00 injetam um com o relógio local controlado). */
     relogio?: RelogioDoServidor;
+    /** O armazenamento da fila (os testes da 5a trocam por um que falha, trava ou espia). */
+    armazenamentoDaFila?: ArmazenamentoDaFila;
+    temposDaFila?: TemposDaFila;
   } = {},
 ) {
   const api = criarCliente();
-  const armazenamento = criarArmazenamento(opcoes.banco);
+  const banco = abrirBanco(opcoes.banco);
+  const armazenamento = criarArmazenamento(opcoes.banco, banco);
+  const armazenamentoDaFila = opcoes.armazenamentoDaFila ?? criarArmazenamentoDaFila(banco);
   const gerente = criarGerente({
     api,
     armazenamento,
+    armazenamentoDaFila,
+    // Nos testes de tela o lote sai sem temporizador (o relógio falso não o seguraria); os testes da fila usam os tempos reais.
+    temposDaFila: opcoes.temposDaFila ?? { atrasoDoLoteMs: 0, limiteDaGravacaoMs: 1000 },
     bloqueio: criarBloqueio(opcoes.gerenciador),
     canal: criarCanal(opcoes.canal ?? `canal-de-teste-${++contador}`),
     agora: () => relogio.agora,
@@ -108,7 +118,7 @@ export function criarAba(
       void armazenamento.fechar();
     },
   });
-  return { api, armazenamento, gerente };
+  return { api, armazenamento, armazenamentoDaFila, banco, gerente };
 }
 
 export function fecharAbas() {

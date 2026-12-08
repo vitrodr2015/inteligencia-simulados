@@ -5,6 +5,7 @@ import type {
   InfoDaQuestao,
   MotivoDoErro,
 } from './FilaDeRespostas';
+import type { PersistenciaDaFila } from '../fila/persistenciaDaFila';
 import {
   resultadoDoEnvio,
   type MotivoDeEncerramento,
@@ -24,6 +25,11 @@ export interface OpcoesDaFila {
   /** A conta da aba agora. A fila só envia se for a MESMA do registro (D257). */
   contaAtual: () => string | null;
   aoEvento?: (evento: EventoDaFila) => void;
+  /**
+   * A persistência em disco (fatia 5a, D269), ou nada (só memória). Sem ela a fila se comporta exatamente como na 4b. Com ela, o PUT
+   * só sai depois da gravação (no máximo 1 s de espera, decidido pela própria persistência) e a confirmação apaga o registro.
+   */
+  persistencia?: PersistenciaDaFila;
 }
 
 interface Registro {
@@ -35,6 +41,10 @@ interface Registro {
   confirmada: string | null | undefined;
   /** Cada envio tem um número; a resposta de um envio que não é o último é ignorada. */
   sequenciaDeEnvio: number;
+  /** Cresce a cada escolha gravada no disco (D269): a `sequencia` do registro persistido. */
+  sequenciaDaEscolha: number;
+  /** A gravação mais recente desta questão (nunca rejeita); null sem persistência ou sem nada a gravar. */
+  gravacao: Promise<void> | null;
   emVoo: boolean;
   valorEmVoo: string | null | undefined;
   falhas: number;
@@ -57,6 +67,14 @@ const SEM_REGISTRO: InfoDaQuestao = {
 export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
   reabrir(): void;
   definirAoEvento(aoEvento: (evento: EventoDaFila) => void): void;
+  /** Traz do disco as respostas ainda pendentes, como escolha LOCAL (o GET nunca as sobrescreve). Só antes de a tela mexer. */
+  carregar(
+    entradas: readonly { questaoId: string; alternativa: string | null; sequencia: number }[],
+  ): void;
+  /** Esquece o que veio do disco (a tentativa já terminou no servidor). */
+  esquecerCarregadas(): void;
+  /** Envia já o que está pendente (depois do GET, ao retomar). */
+  retomar(): void;
 } {
   let aoEvento = opcoes.aoEvento;
   const registros = new Map<string, Registro>();
@@ -88,6 +106,8 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
         escolha: null,
         confirmada: undefined,
         sequenciaDeEnvio: 0,
+        sequenciaDaEscolha: 0,
+        gravacao: null,
         emVoo: false,
         valorEmVoo: undefined,
         falhas: 0,
@@ -125,13 +145,34 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
     registro.valorEmVoo = alvo;
     avisar();
 
-    void opcoes
-      .enviar(registro.questaoId, alvo)
-      .then(
-        (resposta) => resultadoDoEnvio(resposta),
-        (erro: unknown) => resultadoDoEnvio(erro),
-      )
-      .then((resultado) => concluir(registro, sequencia, alvo, resultado));
+    const disparar = () => {
+      if (descartada) return;
+      if (opcoes.contaAtual() !== opcoes.contaId) {
+        descarregar(); // a conta mudou durante a espera da gravação: nada sai com a sessão de outra (D257)
+        return;
+      }
+      void opcoes
+        .enviar(registro.questaoId, alvo)
+        .then(
+          (resposta) => resultadoDoEnvio(resposta),
+          (erro: unknown) => resultadoDoEnvio(erro),
+        )
+        .then((resultado) => concluir(registro, sequencia, alvo, resultado));
+    };
+    // Escrita ANTES do envio (D269): o PUT espera a gravação (a persistência já limita a espera a 1 s). Sem persistência, sai na hora.
+    if (registro.gravacao === null) disparar();
+    else void registro.gravacao.then(disparar);
+  }
+
+  /** Grava a escolha atual no disco, com a próxima `sequencia` (a última escolha vence, também depois de recarregar). */
+  function gravarEscolha(registro: Registro) {
+    registro.sequenciaDaEscolha += 1;
+    registro.gravacao =
+      opcoes.persistencia?.gravarEscolha(
+        registro.questaoId,
+        registro.escolha,
+        registro.sequenciaDaEscolha,
+      ) ?? null;
   }
 
   function falhar(registro: Registro, motivo: MotivoDoErro) {
@@ -180,6 +221,7 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
       if (resultado.tipo === 'salva' && registro.escolha === alvo) {
         registro.confirmada = alvo;
         registro.estado = 'salva';
+        opcoes.persistencia?.apagarSeIgual(registro.questaoId, registro.sequenciaDaEscolha);
       } else {
         registro.estado = 'naoContada';
         registro.motivoDoEncerramento = encerramento.motivo;
@@ -200,6 +242,7 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
           enviarAgora(registro);
         } else {
           registro.estado = 'salva';
+          opcoes.persistencia?.apagarSeIgual(registro.questaoId, registro.sequenciaDaEscolha);
           avisar();
         }
         return;
@@ -249,19 +292,29 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
     registrar(questaoId, alternativa) {
       if (descartada || encerramento !== null || travada) return;
       const registro = obter(questaoId);
+      const mudouDeEscolha = !registro.local || registro.escolha !== alternativa;
       registro.local = true;
       registro.escolha = alternativa;
       if (registro.emVoo && registro.valorEmVoo === alternativa) {
-        avisar(); // duplo clique: o que já está a caminho é exatamente isto, não envia de novo
+        // duplo clique: o que já está a caminho é exatamente isto, não envia de novo. Se a escolha VOLTOU ao valor em voo, o disco
+        // (que guardava a outra) passa a guardar esta.
+        if (mudouDeEscolha) gravarEscolha(registro);
+        avisar();
         return;
       }
       if (!registro.emVoo && registro.confirmada === alternativa) {
         limparTemporizador(registro);
         registro.estado = 'salva';
         registro.motivoDoErro = null;
+        if (mudouDeEscolha) {
+          // O servidor já tem exatamente isto: o registro pendente do disco (de uma escolha anterior) não vale mais.
+          opcoes.persistencia?.apagarSeIgual(registro.questaoId, registro.sequenciaDaEscolha);
+          registro.sequenciaDaEscolha += 1;
+        }
         avisar();
         return;
       }
+      gravarEscolha(registro);
       if (registro.emVoo) {
         registro.estado = 'enviando'; // vai sair assim que a resposta em voo voltar: a última escolha vence
         avisar();
@@ -391,6 +444,33 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
     /** Usada pelo hook sob o StrictMode (o efeito roda, desmonta e roda de novo): volta a aceitar uso, vazia. */
     reabrir() {
       descartada = false;
+    },
+
+    carregar(entradas) {
+      if (descartada) return;
+      for (const entrada of entradas) {
+        const existente = registros.get(chave(entrada.questaoId));
+        if (existente !== undefined && existente.sequenciaDaEscolha >= entrada.sequencia) continue;
+        const registro = obter(entrada.questaoId);
+        registro.local = true;
+        registro.escolha = entrada.alternativa;
+        registro.sequenciaDaEscolha = entrada.sequencia;
+        registro.estado = 'pendente';
+      }
+      avisar();
+    },
+
+    esquecerCarregadas() {
+      for (const registro of registros.values()) limparTemporizador(registro);
+      registros.clear();
+      avisar();
+    },
+
+    retomar() {
+      if (descartada || encerramento !== null) return;
+      for (const registro of [...registros.values()]) {
+        if (registro.estado === 'pendente') enviarAgora(registro);
+      }
     },
 
     /** Troca quem recebe os eventos da fila (a tela, que muda a cada desenho). */

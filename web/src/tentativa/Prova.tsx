@@ -36,17 +36,30 @@ interface Propriedades {
   questaoSumiu: boolean;
   /** A sequência do 0:00 (D259): o contador a dispara quando chega a zero. */
   fim: FimDoTempo;
+  /** As marcas de revisão que vieram do disco (D268; só as de questões desta prova valem) e quem as grava a cada mudança. */
+  marcasIniciais?: readonly string[];
+  aoMudarMarcas?: (questaoIds: readonly string[]) => void;
 }
 
 /** A prova, uma questão por tela. Responder é só `fila.registrar`: a tela não faz PUT (D254). Nunca mostra gabarito (D252). */
-export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
+export function Prova({
+  tentativa,
+  fila,
+  questaoSumiu,
+  fim,
+  marcasIniciais = [],
+  aoMudarMarcas,
+}: Propriedades) {
   const { relogio } = useAutenticacao();
   const questoes = useMemo(
     () => [...tentativa.questoes].sort((a, b) => a.ordem - b.ordem).map(paraTela),
     [tentativa.questoes],
   );
   const [indice, setIndice] = useState(0);
-  const [marcadas, setMarcadas] = useState<ReadonlySet<string>>(() => new Set());
+  const [marcadas, setMarcadas] = useState<ReadonlySet<string>>(() => {
+    const dessaProva = new Set(tentativa.questoes.map((q) => q.questaoId));
+    return new Set(marcasIniciais.filter((id) => dessaProva.has(id)));
+  });
   const [mapaAberto, setMapaAberto] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const origemDaConfirmacao = useRef<HTMLButtonElement | null>(null);
@@ -138,11 +151,10 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
   }
 
   function alternarRevisao(questaoId: string) {
-    setMarcadas((atuais) => {
-      const novas = new Set(atuais);
-      if (!novas.delete(questaoId)) novas.add(questaoId);
-      return novas;
-    });
+    const novas = new Set(marcadas);
+    if (!novas.delete(questaoId)) novas.add(questaoId);
+    setMarcadas(novas);
+    aoMudarMarcas?.([...novas]); // as marcas vão para o disco (store separado: uma marca nunca cria resposta pendente)
   }
 
   const info = fila.estadoDe(questao.questaoId);

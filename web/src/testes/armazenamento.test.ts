@@ -54,7 +54,8 @@ describe('armazenamento da sessão (IndexedDB)', () => {
 
     const banco = await openDB(NOME_DO_BANCO);
     expect(banco.version).toBe(VERSAO_DO_BANCO);
-    expect([...banco.objectStoreNames]).toEqual(['sessao']);
+    // TROCADO NA 5a (D268): a v2 acrescenta os objetos `fila` e `marcas` e mantém o `sessao`; o upgrade só cria.
+    expect([...banco.objectStoreNames].sort()).toEqual(['fila', 'marcas', 'sessao']);
     banco.close();
   });
 
@@ -69,7 +70,12 @@ describe('armazenamento da sessão (IndexedDB)', () => {
         db.createObjectStore('fila-de-teste');
       },
     });
-    expect([...novo.objectStoreNames].sort()).toEqual(['fila-de-teste', 'sessao']);
+    expect([...novo.objectStoreNames].sort()).toEqual([
+      'fila',
+      'fila-de-teste',
+      'marcas',
+      'sessao',
+    ]);
     expect(await novo.get('sessao', 'atual')).toEqual({
       refreshToken: TOKEN_DE_REFRESH(3),
       atualizandoDesde: null,

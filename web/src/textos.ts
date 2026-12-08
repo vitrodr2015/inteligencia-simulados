@@ -182,6 +182,11 @@ export const textos = {
     /** Número como a API entrega, em pt-BR, no máximo 2 casas decimais. */
     numero: (valor: number): string =>
       new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(valor),
+    // O armazenamento em disco da fila (fatia 5a, D275).
+    armazenamento: {
+      falhou: 'As respostas não ficarão guardadas se você fechar esta página.',
+      bloqueado: 'Feche as outras abas do Simulados ETEC para continuar.',
+    },
     // A confirmação em linha de "Finalizar prova" (D264, D265).
     finalizar: {
       botao: 'Finalizar prova',

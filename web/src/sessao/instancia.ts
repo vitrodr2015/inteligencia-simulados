@@ -1,5 +1,6 @@
 import { cliente } from '../api/cliente';
-import { criarArmazenamento } from './armazenamento';
+import { criarArmazenamentoDaFila } from '../fila/armazenamentoDaFila';
+import { abrirBanco, criarArmazenamento, NOME_DO_BANCO } from './armazenamento';
 import { criarBloqueio, gerenciadorDoNavegador } from './bloqueio';
 import { criarCanal } from './canal';
 import { criarGerente, type Gerente } from './gerente';
@@ -12,9 +13,11 @@ let instancia: Gerente | null = null;
  */
 export function obterGerente(): Gerente {
   if (instancia === null) {
+    const banco = abrirBanco(NOME_DO_BANCO); // UMA conexão por aba, dividida entre a sessão e a fila
     instancia = criarGerente({
       api: cliente,
-      armazenamento: criarArmazenamento(),
+      armazenamento: criarArmazenamento(NOME_DO_BANCO, banco),
+      armazenamentoDaFila: criarArmazenamentoDaFila(banco),
       bloqueio: criarBloqueio(gerenciadorDoNavegador()),
       canal: criarCanal(),
     });
