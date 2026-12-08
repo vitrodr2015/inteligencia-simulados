@@ -399,6 +399,15 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **O que falta:** 5b (uma aba por prova, sem fallback sem Web Locks) e 5c (reenvio por `online`/`visibilitychange`, `naoContada` persistido, limpeza ao sair da tela final, logout com pergunta, troca de conta apaga a anterior, aviso "N respostas não foram enviadas a tempo"). Entre elas duas abas da mesma prova escrevem no mesmo banco; a rota continua NÃO pronta para alunos reais (fatias 5b, 5c, 6, 7 e 8, texto alternativo das imagens e LGPD/menores).
 - **Critério para a fatia 8 (navegador real):** IndexedDB real e o upgrade com abas reais abertas, `pagehide` real, modo privado e cota reais, aba em segundo plano e aparelho dormindo.
 
+### Sprint 4, fatia 5b (uma aba por prova), branch `feat/web-uma-aba-por-prova`
+
+- **O que é:** `sessao/posseDaProva.ts` (a posse por Web Locks) e `tentativa/usePosseDaProva.ts`; a casca de `TelaDaProva` pede o lock `prova:<contaId>:<tentativaId>` ANTES de ler o disco e de qualquer GET. D270.
+- **Regras:** `ifAvailable` primeiro; quem não tem o lock mostra "Esta prova já está aberta em outra aba ou janela. Feche a outra para continuar aqui." (sem ler disco, sem GET, sem contador, sem enviar) e espera numa fila de pedidos CANCELÁVEL; ao assumir faz a carga normal, anuncia "Esta aba assumiu a prova" e põe o foco no título. O lock é solto ao desmontar, trocar de conta, sair, perder a sessão e na tela final.
+- **Sem Web Locks:** a prova funciona sem proteção e SEM aviso para o aluno (só documentado). Não há fallback por canal nem botão para roubar o lock.
+- **Fila persistente:** guarda em memória os NÚMEROS das questões descartadas de uma tentativa encerrada (para a 5c).
+- **Critério para a fatia 8 (navegador real):** Web Locks entre abas e janelas reais, **aba dona congelada ou descartada pelo navegador segurando o lock** (risco aceito até lá), bfcache, foco e leitor de tela de verdade.
+- **O que falta:** 5c (reenvio por `online`/`visibilitychange`, `naoContada` persistido, limpeza ao sair da tela final, logout com pergunta, troca de conta apaga a anterior, aviso "N respostas não foram enviadas a tempo"). A rota continua NÃO pronta para alunos reais (5c, 6, 7, 8, texto alternativo das imagens e LGPD/menores).
+
 ## Pendências
 
 - **EXPOSTO até o Módulo 17 (rodar só em localhost, aviso no `README.md`):** não há HTTPS nem HSTS, nem proxy confiável atrás de balanceador, nem deploy. O Módulo 13A fechou o limite de tentativas e o 13B fechou o refresh (guardado e rotacionado), o logout e a troca de senha. O Módulo 11 fechou: a escrita do catálogo é só ADMIN, o STUDENT só vê ativos, GUARDIAN não faz nada, rota nova nasce negada e o CORS é por lista. O admin nasce no bootstrap (Módulo 12).
