@@ -10,13 +10,13 @@ Estado: **PROPOSTA, sem código.** Depende das respostas às perguntas da seçã
 
 A 4d foi estimada em 62 e custou 79 (+27%): as sabotagens refeitas (3 de 12) e as esperas de CI pesaram. Por isso a conta abaixo já inclui 1 sabotagem refeita por sub-fatia, 2 rodadas de `verificar`, a espera do CI e o relatório.
 
-| Sub-fatia | Código | Testes | Sabotagens (4 refeitas contadas) | `verificar` 2x, PR, CI, relatório | Total |
-|---|---|---|---|---|---|
-| **5a** camada de armazenamento (`fake-indexeddb`), fila persistente, hook, aviso de falha, marcas persistidas | 14 | 14 | 7 | 8 | **~43** |
-| **5b** uma aba por prova (Web Locks, fallback, tela da segunda aba) | 9 | 10 | 6 | 8 | **~33** |
-| **5c** retomar depois de recarregar, rede volta, fim do tempo com fila, logout, troca de conta e limpezas | 13 | 14 | 7 | 9 | **~43** |
-| API real (sem navegador) e docs | | | | | incluídos nas três |
-| **Total** | | | | | **~119 min** (3 PRs, cada um com PARADA) |
+| Sub-fatia                                                                                                     | Código | Testes | Sabotagens (4 refeitas contadas) | `verificar` 2x, PR, CI, relatório | Total                                    |
+| ------------------------------------------------------------------------------------------------------------- | ------ | ------ | -------------------------------- | --------------------------------- | ---------------------------------------- |
+| **5a** camada de armazenamento (`fake-indexeddb`), fila persistente, hook, aviso de falha, marcas persistidas | 14     | 14     | 7                                | 8                                 | **~43**                                  |
+| **5b** uma aba por prova (Web Locks, fallback, tela da segunda aba)                                           | 9      | 10     | 6                                | 8                                 | **~33**                                  |
+| **5c** retomar depois de recarregar, rede volta, fim do tempo com fila, logout, troca de conta e limpezas     | 13     | 14     | 7                                | 9                                 | **~43**                                  |
+| API real (sem navegador) e docs                                                                               |        |        |                                  |                                   | incluídos nas três                       |
+| **Total**                                                                                                     |        |        |                                  |                                   | **~119 min** (3 PRs, cada um com PARADA) |
 
 Cada sub-fatia termina com **PARADA**: PR contra a `develop`, relatório e espera da sua revisão. A 5b e a 5c só começam depois do merge da anterior.
 
@@ -48,12 +48,15 @@ simulados-etec  (v2)
 - **Nunca no banco:** token, e-mail, nome, gabarito, explicação, enunciado, `tempoGastoMs`.
 
 ### Migração v1 para v2
+
 `atualizarEsquema(db, versaoAntiga)`: `if (versaoAntiga < 2) { db.createObjectStore('fila'); db.createObjectStore('marcas'); }`. O upgrade só cria; não apaga nem reescreve `sessao`. **Teste de upgrade:** abre um banco v1 cru (com `idb`, versão 1, só `sessao`), grava uma sessão com `contaId`, abre com o código novo (v2) e confere que (a) a sessão lê igual byte a byte, (b) `fila` e `marcas` existem e estão vazios, (c) abrir de novo não refaz nada, (d) um registro de sessão estragado continua sendo apagado como hoje.
 
 ### Conexão compartilhada
+
 Hoje `criarArmazenamento` abre a conexão sozinho. A 5a extrai `abrirBanco(nome)` (uma conexão por aba, `blocking` fecha a conexão, `terminated` reabre) e os DOIS módulos (`armazenamento.ts` da sessão e o novo `armazenamentoDaFila.ts`) a usam. A interface `Armazenamento` da sessão **não muda**.
 
 ### Upgrade bloqueado por outra aba com a versão antiga aberta
+
 - O código atual (v1) já tem `blocking: () => void fechar()`: a aba antiga **solta** a conexão quando uma aba nova pede a v2, então o upgrade em geral não trava.
 - Depois de soltar, a aba antiga que tentar abrir o banco de novo com a versão 1 recebe `VersionError` (o banco já é v2). **Risco aceito e documentado:** uma aba com o código v1 que fique aberta durante a atualização perde o acesso ao banco (a próxima renovação de sessão falha e o aluno é levado ao login). A atualização do app só acontece por pedido do usuário e nunca durante uma prova (regra 5), então isso só acontece com uma aba esquecida em outra tela.
 - Se mesmo assim o upgrade ficar **bloqueado** (`blocked()` do `openDB`: outra conexão não soltou), o app mostra "Feche as outras abas do Simulados ETEC para continuar" e espera até 5 s; passado isso cai para o modo em memória COM o aviso da seção 8 (a sessão continua em memória: o aluno pode ter de entrar de novo). Nunca se apaga o banco para "destravar".
@@ -66,17 +69,20 @@ Hoje `criarArmazenamento` abre a conexão sozinho. A 5a extrai `abrirBanco(nome)
 **Por quê:** duas abas com a mesma prova teriam duas filas, dois contadores de fim do tempo e, com a persistência, duas escritas no mesmo registro. A segunda aba não ajuda ninguém.
 
 **Mecanismo (mesmo módulo de bloqueio da sessão):**
+
 - Nome do lock: `prova:<contaId>:<tentativaId>` (inclui a conta: duas contas no mesmo navegador não disputam).
 - Novo `criarPosseDaProva(gerenciador, nome)` ao lado de `bloqueio.ts`, reaproveitando `gerenciadorDoNavegador()`. Com `navigator.locks`: primeiro `request(nome, { ifAvailable: true }, ...)`; se o lock vem `null`, a aba é a **segunda** e entra numa fila `request(nome, { mode: 'exclusive' }, segurar)` que só resolve quando a primeira sai: **a segunda aba assume sozinha** quando a primeira fecha ou navega (o navegador libera o lock também se a aba morre). A aba dona segura o lock com uma promessa pendente até desmontar a tela.
 - **SEM botão de "roubar" o bloqueio nesta fatia** (decisão já tomada).
 - Estados: `verificando` -> `dona` | `outra`. A tela só carrega a fila e só faz o primeiro GET quando `dona`.
 
 **O que a segunda aba mostra** (texto simples, sem enviar NADA, sem carregar a fila, sem contar tempo, sem tocar no IndexedDB além da leitura da sessão):
+
 > **Esta prova já está aberta em outra aba ou janela.** Feche a outra para continuar aqui. Assim que ela fechar, esta aba assume sozinha. [Voltar para as provas]
 
 Região `role="status"`; ao assumir, o foco vai para o título da prova (como ao trocar de questão) e um anúncio curto avisa "Esta aba assumiu a prova".
 
 **Se `navigator.locks` não existir** (navegador antigo, jsdom): fallback com `BroadcastChannel` por tentativa e batimento (nome do canal separado do da sessão):
+
 - A aba que quer a posse escuta 1,5 s; se ouvir um `{tipo:'dona', instancia}` fica `outra`; senão se declara `dona` e emite um batimento a cada 2 s.
 - A segunda aba assume quando passam 6 s sem batimento (ou ouve `{tipo:'liberou'}` no `pagehide`/desmontar).
 - Empate na abertura simultânea: vence o menor `instancia` (aleatório de 128 bits); a outra recua.
@@ -150,17 +156,18 @@ recarregar (F5 / reabrir a aba)
 
 Hoje `aoEncerrar` (logout, perda, outra conta) chama `fila.descarregar()`, que esvazia a MEMÓRIA. Com a persistência, `descarregar` continua esvaziando só a memória e os timers; **apagar do disco passa a ser uma decisão explícita** de cada caso:
 
-| Situação | Memória | Disco |
-|---|---|---|
-| **Logout** (botão "Sair") com respostas não enviadas | esvazia | **PERGUNTA antes** ("Você tem N respostas ainda não enviadas. Se sair agora, elas serão perdidas.") com "Voltar" e "Sair e perder"; "Sair e perder" apaga a fila e as marcas DAQUELA conta e só então desloga |
-| Logout sem nada pendente | esvazia | apaga marcas e registros vencidos da conta |
-| **Perda de sessão por expiração** (refresh recusado, regra dos ~20 s, 401) | esvazia e para os envios | **NÃO apaga**: o mesmo aluno entra de novo e retoma |
-| **Outra conta entra** (evento `entrou` com `contaId` diferente, ou `entrar()` com conta diferente das gravadas) | esvazia | ver a decisão abaixo |
-| Evento `encerrada` de outra aba (logout lá) | esvazia | a aba que fez o logout já decidiu (perguntou) e apagou |
+| Situação                                                                                                        | Memória                  | Disco                                                                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Logout** (botão "Sair") com respostas não enviadas                                                            | esvazia                  | **PERGUNTA antes** ("Você tem N respostas ainda não enviadas. Se sair agora, elas serão perdidas.") com "Voltar" e "Sair e perder"; "Sair e perder" apaga a fila e as marcas DAQUELA conta e só então desloga |
+| Logout sem nada pendente                                                                                        | esvazia                  | apaga marcas e registros vencidos da conta                                                                                                                                                                    |
+| **Perda de sessão por expiração** (refresh recusado, regra dos ~20 s, 401)                                      | esvazia e para os envios | **NÃO apaga**: o mesmo aluno entra de novo e retoma                                                                                                                                                           |
+| **Outra conta entra** (evento `entrou` com `contaId` diferente, ou `entrar()` com conta diferente das gravadas) | esvazia                  | ver a decisão abaixo                                                                                                                                                                                          |
+| Evento `encerrada` de outra aba (logout lá)                                                                     | esvazia                  | a aba que fez o logout já decidiu (perguntou) e apagou                                                                                                                                                        |
 
 **Nada da fila de uma conta é lido nem enviado por outra.** A chave começa por `contaId`; o carregamento só lê o prefixo da conta atual; o envio confere `contaAtual()` (já existe). Um registro cujo `contaId` não bate com a conta logada é tratado como lixo.
 
 ### O que fazer com a fila da conta ANTERIOR quando OUTRA conta entra
+
 - **Opção A: apagar ao entrar a outra conta.** Privacidade máxima em laboratório compartilhado (nada do aluno A sobra no disco depois que o B entra); armazenamento sempre limpo. Risco: se a sessão do A expirou com respostas não enviadas e o B entra antes do A voltar, as respostas do A se perdem. Atenuante: o A só perde o que não chegou ao servidor, e (seção 8) tudo vence em `prazoEm` + margem de qualquer forma.
 - **Opção B: manter até a validade.** O A volta e retoma. Risco: respostas e ids de tentativa de um possível menor ficam no disco de um computador compartilhado e podem ser lidas pelas ferramentas do navegador; cresce o armazenamento; e é mais um caso de teste (dois donos no mesmo banco). Também reforça a pergunta de LGPD (D24), ainda sem resposta.
 - **Recomendação: A**, com o apagamento feito no momento em que o app confirma a nova conta (`entrar()` ou evento `entrou`) e **antes** de qualquer leitura da fila. É a opção que não deixa dado de menor para trás e a perda é limitada e rara. Ver pergunta 2.
@@ -172,9 +179,11 @@ Hoje `aoEncerrar` (logout, perda, outra conta) chama `fila.descarregar()`, que e
 - **Uma entrada por questão por tentativa** (a chave garante) e **uma entrada de marcas por tentativa**.
 - **Validade:** `validaAte = prazoEm + 10 min` (margem curta; o servidor só aceita até `prazoEm` + 3 s, D207). Limpeza na abertura do app e ao abrir cada prova: apaga o vencido, o de conta diferente da logada (seção 7) e o de tentativa já encerrada.
 - **Falha do IndexedDB** (modo privado de alguns navegadores, cota cheia, `QuotaExceededError`, banco bloqueado, `SecurityError`): a fila **cai para a memória** (a implementação atual) e a tela mostra um aviso visível e fixo, em `role="status"`:
+
   > **As respostas não ficarão guardadas se você fechar esta página.**
 
   O envio online continua igual. A tela nunca bloqueia por causa disso. Uma falha isolada de GRAVAÇÃO (cota) também liga o aviso; uma falha de LEITURA no carregamento descarta o que não pôde ler e liga o aviso.
+
 - **Testes:** armazenamento falso que lança em `openDB`, em `put` e com `QuotaExceededError`; confere o aviso, que o PUT sai mesmo assim e que nada quebra.
 
 ---
@@ -188,15 +197,17 @@ Hoje `aoEncerrar` (logout, perda, outra conta) chama `fila.descarregar()`, que e
 **Recarregar simulado:** nova instância da fila sobre o mesmo banco depois de `descarregar` da primeira (sem apagar o disco).
 
 **Propriedade (gerador próprio, semente fixa, SEM biblioteca nova; `mulberry32` como nos testes do relógio):** sequências aleatórias dos eventos `escolher(questão, letra|null)`, `rede cai`, `rede volta`, `recarregar`, `servidor 5xx`, `trocar de conta`, `encerrar`. Servidor simulado em memória que registra os PUT. Invariantes verificadas ao fim de cada sequência:
+
 1. **A última escolha de cada questão vence:** o que o servidor guarda é a última escolha feita (com ordem de chegada embaralhada) ou a questão está pendente no disco.
 2. **Nada sai com a conta errada:** nenhum PUT carrega a sessão de outra conta e nenhum registro de conta X é enviado quando a conta logada é Y.
 3. **Nada é enviado duas vezes em paralelo** para a mesma questão.
 4. **Nada fica na fila depois de encerrada:** depois de `encerrar` e da saída da tela final não há registro `pendente` daquela tentativa (e `naoContada` some na saída/validade).
 5. **Marcas nunca criam resposta pendente.**
 6. Recarregar nunca perde um pendente (todo pendente antes do recarregamento está no disco depois).
-Semente e cenário vão no diff se falhar (como no relógio). 2000 cenários.
+   Semente e cenário vão no diff se falhar (como no relógio). 2000 cenários.
 
 ### Doze sabotagens candidatas (cada uma com o teste que deve cair)
+
 1. Enviar o PUT ANTES de gravar no disco (sem write-ahead) -> teste "grava antes de enviar" e a propriedade (6).
 2. `restaurar` sobrescreve o pendente carregado do disco -> teste "GET nunca sobrescreve o carregado".
 3. Apagar o registro na confirmação sem comparar a `sequencia` -> teste "mudar a escolha no meio mantém o registro" e propriedade (1).
@@ -209,13 +220,14 @@ Semente e cenário vão no diff se falhar (como no relógio). 2000 cenários.
 10. `online` dispara sem intervalo mínimo (laço) -> teste "uma rodada por `online`, mínimo de 1 s".
 11. Logout apaga sem perguntar (ou perda de sessão apaga) -> testes do logout e da perda de sessão.
 12. Falha do IndexedDB sem aviso (ou aviso sem cair para a memória) -> teste "falha do armazenamento".
-(Reserva, se alguma sobreviver: encerrar não marca `naoContada` no disco; validade ignorada; fila de tentativa encerrada é reenviada.)
+    (Reserva, se alguma sobreviver: encerrar não marca `naoContada` no disco; validade ignorada; fila de tentativa encerrada é reenviada.)
 
 ---
 
 ## 10. Verificação na API real (sem navegador) e o que SÓ o navegador prova
 
 **API real** (MySQL 8.4 descartável, jar do código atual, diretório vazio e sem perfil, segredos aleatórios só no ambiente, uma semente por banco, limpeza no fim, log sem token/senha/Bearer), com os módulos REAIS sobre `fake-indexeddb`:
+
 - **R1:** com a rede "cortada" (fetch que falha), escolher respostas, "recarregar" (nova instância sobre o mesmo banco), religar e conferir que o servidor recebeu exatamente a última escolha de cada questão, uma vez.
 - **R2:** duas "abas" (posse com `navigator.locks` do Node, se existir, senão o gerenciador falso): a segunda não envia.
 - **R3:** prova curta de 1 minuto: pendentes no disco passam do prazo; o reenvio dá 409 EXPIRADA e eles viram `naoContada`; depois são apagados.
@@ -230,6 +242,7 @@ Semente e cenário vão no diff se falhar (como no relógio). 2000 cenários.
 ## 11. Riscos, alternativas descartadas, decisões novas e docs
 
 ### Riscos
+
 - **Duas donas no fallback sem Web Locks** (seção 3): mitigado por PUT idempotente e última escolha vence; documentado.
 - **Aba antiga (v1) durante a atualização** (seção 2): risco aceito.
 - **Dado de menores no disco de computador compartilhado** (seção 7): mitigado pela opção A, pela pergunta no logout e pela validade curta; continua dependendo da decisão de LGPD (D24).
@@ -237,6 +250,7 @@ Semente e cenário vão no diff se falhar (como no relógio). 2000 cenários.
 - **Relógio de parede errado** afeta só a limpeza por validade (`validaAte`), nunca o prazo da prova (que é do servidor, D258).
 
 ### Alternativas descartadas
+
 - **Persistir também as confirmadas:** dado velho e nenhuma informação a mais; o servidor é a fonte da verdade.
 - **Salvar com `localStorage`:** proibido para dado de prova na prática (síncrono, sem transação, sem coalescência) e a regra 1 já o evita para token; IndexedDB é o padrão do projeto.
 - **Fila fora de ordem por `autoIncrement`:** a chave por questão já dá a coalescência e a "última vence".
@@ -246,6 +260,7 @@ Semente e cenário vão no diff se falhar (como no relógio). 2000 cenários.
 - **Um banco por conta:** troca o problema de limpeza por um de descoberta (listar bancos não é padronizado).
 
 ### Decisões de contrato novas (propostas; numeração a partir da D268)
+
 - **D268** Esquema v2 do IndexedDB: `fila` e `marcas`, chave por conta/tentativa/questão, só pendentes, `naoContada` depois do encerramento, validação na leitura.
 - **D269** Escrita antes do envio e compara-e-apaga por `sequencia`; coalescência por chave.
 - **D270** Uma aba por prova: lock `prova:<conta>:<tentativa>`, segunda aba só informa e assume sozinha, sem "roubar"; fallback por canal e batimento com limites registrados.
@@ -254,9 +269,10 @@ Semente e cenário vão no diff se falhar (como no relógio). 2000 cenários.
 - **D273** Fim do tempo e encerrada: `naoContada` persistido, apagado ao sair da tela final ou por validade; fila de tentativa encerrada é descartada.
 - **D274** Conta, logout e perda de sessão: logout com pendentes pergunta; perda de sessão não apaga; outra conta entra apaga a fila anterior (se a pergunta 2 for aceita).
 - **D275** Falha do armazenamento: modo memória com aviso visível; validade `prazoEm` + 10 min; limpeza na abertura.
-Nenhuma mudança de API, de migration do servidor nem do `openapi.json`.
+  Nenhuma mudança de API, de migration do servidor nem do `openapi.json`.
 
 ### O que muda na documentação
+
 - `etec/docs/contrato-api-fase1.md`: D268 a D275, linha de histórico e "D1 a D275".
 - `etec/docs/sprint4-respostas-aprovadas.md`: a fatia 5 usou D268 a D275; próxima numeração.
 - `README.md` e `web/README.md`: a fila persistida, uma aba por prova e a retomada; a rota continua NÃO pronta para alunos reais.
@@ -264,6 +280,7 @@ Nenhuma mudança de API, de migration do servidor nem do `openapi.json`.
 - `CLAUDE.md` (seção 13): regra 19 (a fila só guarda ids públicos, letras e marcas; nunca token, e-mail, gabarito nem `tempoGastoMs`; a fila de uma conta nunca é lida nem enviada por outra).
 
 ### O que MUDA no código e o que NÃO muda
+
 **NÃO muda:** a interface `FilaDeRespostas` (registrar, estadoDe, pendentes, restaurar, encerrar, travar, aguardarEnvios, adotarDoServidor, ouvir, obterVersao); `resultadoDoEnvio.ts` (único lugar que lê status/codigo); `envio.ts`; `fimDoTempo.ts`, `finalizar.ts`; `ConfirmarFinalizacao`, `TelaFinal`, `MapaDeQuestoes`; o relógio; o gerente da sessão e seu contrato (a conta continua vindo de `contaAtual()`).
 **Muda:** `armazenamento.ts` (extrai `abrirBanco`, `VERSAO_DO_BANCO = 2`, upgrade); novo `armazenamentoDaFila.ts`; `filaEmMemoria.ts` ganha um gancho opcional de persistência (gravar, apagar-se-igual, marcar `naoContada`) e `carregar(entradas)`; novo `filaPersistente.ts` (fábrica que liga as duas coisas e cai para a memória em falha); `useFilaDeRespostas.ts` (carrega antes de liberar a tela, ouve `online`/`offline`/`visibilitychange`); novo `posseDaProva.ts` e `useUmaAbaPorProva.ts`; `TelaDaProva.tsx` (espera posse e carga, tela da segunda aba, aviso de falha); `Prova.tsx` (marcas por um hook persistido); `Painel.tsx`/`ContextoDeAutenticacao` (a pergunta do logout); `textos.ts`. A tela quase não muda.
 
