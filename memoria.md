@@ -390,6 +390,15 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Ajuste D267 (tela final neutra):** 200 com status FINALIZADA/EXPIRADA mas sem números válidos mostra a tela final NEUTRA ("Não conseguimos mostrar a nota agora."); 200 com status nulo, desconhecido ou EM_ANDAMENTO = tentativa NÃO encerrada: prova à mostra, aviso e "Tentar de novo".
 - **Próxima:** 5 (fila offline em IndexedDB e uma aba por prova), com PLANO antes do código, só depois da revisão da 4d.
 
+### Sprint 4, fatia 5a (fila de respostas persistida e retomada), branch `feat/web-fila-persistente`
+
+- **O que é:** o banco `simulados-etec` sobe para a v2 (`fila` e `marcas`, só criam; a sessão fica intacta); `web/src/fila/` (`armazenamentoDaFila`, `persistenciaDaFila`, `filaPersistente`); `abrirBanco` (uma conexão por aba); a tela carrega a fila do disco ANTES do primeiro GET e retoma o que estava pendente (D268, D269, D271 e D275 em parte).
+- **Regras:** só pendentes no disco, compara-e-apaga pela `sequencia`, escrita antes do envio com limite de 1 s e lote de ~50 ms, gravação ao `pagehide` e ao `visibilitychange` oculto, validade `prazoEm` + 10 min, falha do armazenamento = memória + aviso fixo "As respostas não ficarão guardadas se você fechar esta página.", upgrade bloqueado = espera de 5 s com "Feche as outras abas do Simulados ETEC para continuar" e nunca apaga o banco.
+- **Marcas de revisão:** agora persistidas em store separado (uma marca nunca cria resposta pendente).
+- **Tentativa encerrada:** o GET que mostra encerrada descarta a fila e as marcas em silêncio; a contagem fica em memória para a 5c.
+- **O que falta:** 5b (uma aba por prova, sem fallback sem Web Locks) e 5c (reenvio por `online`/`visibilitychange`, `naoContada` persistido, limpeza ao sair da tela final, logout com pergunta, troca de conta apaga a anterior, aviso "N respostas não foram enviadas a tempo"). Entre elas duas abas da mesma prova escrevem no mesmo banco; a rota continua NÃO pronta para alunos reais (fatias 5b, 5c, 6, 7 e 8, texto alternativo das imagens e LGPD/menores).
+- **Critério para a fatia 8 (navegador real):** IndexedDB real e o upgrade com abas reais abertas, `pagehide` real, modo privado e cota reais, aba em segundo plano e aparelho dormindo.
+
 ## Pendências
 
 - **EXPOSTO até o Módulo 17 (rodar só em localhost, aviso no `README.md`):** não há HTTPS nem HSTS, nem proxy confiável atrás de balanceador, nem deploy. O Módulo 13A fechou o limite de tentativas e o 13B fechou o refresh (guardado e rotacionado), o logout e a troca de senha. O Módulo 11 fechou: a escrita do catálogo é só ADMIN, o STUDENT só vê ativos, GUARDIAN não faz nada, rota nova nasce negada e o CORS é por lista. O admin nasce no bootstrap (Módulo 12).

@@ -1,6 +1,40 @@
 # Plano da fatia 5: fila de respostas em IndexedDB, uma aba por prova e retomada
 
-Estado: **PROPOSTA, sem código.** Depende das respostas às perguntas da seção 12. Escrito depois de ler: `filaEmMemoria.ts`, `FilaDeRespostas.ts`, `resultadoDoEnvio.ts`, `useFilaDeRespostas.ts`, `useFimDoTempo.ts`, `fimDoTempo.ts`, `Prova.tsx`, `TelaDaProva.tsx`, `sessao/armazenamento.ts`, `sessao/bloqueio.ts`, `sessao/canal.ts`, `sessao/gerente.ts` e `sessao/instancia.ts`.
+Estado: **APROVADO** (as 12 respostas estão na tabela abaixo; onde o texto das seções 1 a 11 diverge delas, vale a tabela e a divisão ajustada). A **5a está implementada**; a 5b e a 5c seguem como PLANO.
+
+### Respostas às 12 perguntas (aplicadas)
+
+| #   | Decisão                                                                                                                                                                                                                                                                                          |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Persistir SÓ as pendentes (confirmou: apaga o registro, comparando a `sequencia`).                                                                                                                                                                                                               |
+| 2   | (5c) Entrar OUTRA conta apaga a fila da anterior, antes de qualquer leitura; perda de sessão por expiração NÃO apaga. Na 5a o carregamento lê SÓ o prefixo da conta atual e trata o resto como lixo.                                                                                             |
+| 3   | (5c) Logout com não enviadas pergunta antes.                                                                                                                                                                                                                                                     |
+| 4   | `validaAte = prazoEm + 10 min`.                                                                                                                                                                                                                                                                  |
+| 5   | **Sem Web Locks: NÃO há fallback por batimento nem por canal** (diverge da seção 3). É assunto da 5b: sem `navigator.locks` a prova funciona sem a proteção de aba única, e isso fica documentado.                                                                                               |
+| 6   | Upgrade bloqueado: esperar até 5 s com "Feche as outras abas do Simulados ETEC para continuar", depois memória com o aviso de falha. NUNCA apagar o banco.                                                                                                                                       |
+| 7   | Aviso fixo quando o armazenamento falha, em `role="status"`: "As respostas não ficarão guardadas se você fechar esta página."                                                                                                                                                                    |
+| 8   | Escrita antes do envio COM LIMITE: memória na hora; gravação em lote (no máximo uma transação por ~50 ms); o PUT só sai depois da gravação, MAS se ela não terminar em 1000 ms o PUT sai assim mesmo e o aviso liga. Também grava ao `pagehide` e ao `visibilitychange` oculto (melhor esforço). |
+| 9   | Marcas de revisão persistidas em store separado (mesma validade).                                                                                                                                                                                                                                |
+| 10  | (5c) Aviso "N respostas não foram enviadas a tempo" ao reabrir encerrada.                                                                                                                                                                                                                        |
+| 11  | (5c) Rodada de reenvio por `online`/`visibilitychange`.                                                                                                                                                                                                                                          |
+| 12  | Três sub-fatias, cada uma com PR, relatório e PARADA, na divisão ajustada abaixo.                                                                                                                                                                                                                |
+
+### Divisão ajustada (diverge do texto da seção 1)
+
+- **5a (feita):** v2 do banco com `fila` e `marcas`; `abrirBanco` (uma conexão por aba, dividida com a sessão); `armazenamentoDaFila`; fila persistente com escrita antes do envio e compara-e-apaga; **carregar do disco ANTES do primeiro GET (retomar)**; aviso de falha com queda para memória; marcas persistidas; descartar em silêncio a fila (registros e marcas) de uma tentativa que o GET mostra encerrada, guardando em memória a contagem para a 5c.
+- **5b:** uma aba por prova (Web Locks, segunda aba informa e assume sozinha; sem fallback).
+- **5c:** reenvio por `online`/`visibilitychange`, `naoContada` persistido, limpeza ao sair da tela final, logout com pergunta, troca de conta apaga a anterior, aviso "N respostas não foram enviadas a tempo".
+
+### Acréscimos (riscos e limites registrados na 5a)
+
+- **Limite de 1 s na gravação** e **gravação ao `pagehide`**: a escrita antes do envio nunca segura a prova por um IndexedDB pendurado, e o lote que ainda esperava os ~50 ms é gravado ao sair da página (melhor esforço, sem esperar).
+- **Risco aceito: a pendente velha no disco que vence o servidor.** Uma escolha pendente que ficou no disco é reenviada ao retomar mesmo que, nesse meio tempo, a resposta daquela questão tenha sido mudada em outro aparelho: o servidor guarda a última que chegar (D5). A conferência da D265 (ao abrir "Finalizar prova") continua avisando diferenças, e pendente nunca conta como diferença. O mesmo vale para um PUT que uma página já fechada deixou em voo e que chega depois do da página nova (o navegador em geral o cancela; o servidor é a última palavra).
+- **Aba dona congelada pelo navegador (para a fatia 8):** sem a proteção de aba única (5b), uma aba em segundo plano que o navegador congela ou estrangula pode voltar depois com uma tela velha; só o navegador real prova esse comportamento.
+- **Sem fallback sem Web Locks na 5b:** sem `navigator.locks` a prova funciona sem a proteção de aba única; o servidor continua protegendo os dados (PUT idempotente, última escolha vence).
+- **O estado `naoContada`** já existe no tipo do registro (para a 5c), mas a 5a só grava `pendente`.
+- A propriedade da 5a (semente 20261211) tratou o PUT em voo de uma página que morre (recarregar ou trocar de conta) como "chega ou se perde antes da próxima página": a ordem entre páginas diferentes não é garantida pelo cliente.
+
+Texto original do plano (escrito antes das respostas). Escrito depois de ler: `filaEmMemoria.ts`, `FilaDeRespostas.ts`, `resultadoDoEnvio.ts`, `useFilaDeRespostas.ts`, `useFimDoTempo.ts`, `fimDoTempo.ts`, `Prova.tsx`, `TelaDaProva.tsx`, `sessao/armazenamento.ts`, `sessao/bloqueio.ts`, `sessao/canal.ts`, `sessao/gerente.ts` e `sessao/instancia.ts`.
 
 **Escopo (decidido):** persistir em IndexedDB a fila de respostas, reenviar quando a rede volta, UMA aba por prova e retomar depois de recarregar. **Fora de escopo:** service worker (fatia 7): recarregar SEM rede continua impossível até lá; recarregar COM rede e fila persistida deve funcionar. Nada de token, e-mail, nome, gabarito ou explicação no IndexedDB: só ids públicos (UUID), letras (ou null), marcas e carimbos de tempo. Sem `tempoGastoMs` (D24 pendente). A rota continua NÃO pronta para alunos reais até as fatias 6 a 8 e a decisão de LGPD/menores.
 
