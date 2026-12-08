@@ -220,7 +220,9 @@ describe('abrir a tela da prova e reconciliar com o servidor', () => {
     criarServidor({ atrasoDoGet: 60 });
     renderizar(aba);
 
-    expect(await screen.findByText(textos.tentativa.carregando)).toBeInTheDocument();
+    // TROCADO NA 5a: antes de "carregando a prova" a tela mostra o mesmo texto enquanto lê a fila do disco (D271), em outro elemento.
+    // O `findBy` seguido de `toBeInTheDocument` pegava o elemento antigo, já trocado: agora a espera e a afirmação são uma só.
+    await waitFor(() => expect(screen.getByText(textos.tentativa.carregando)).toBeInTheDocument());
     expect(await titulo(1)).toBeVisible();
   });
 
