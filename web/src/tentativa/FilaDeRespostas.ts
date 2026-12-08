@@ -44,6 +44,15 @@ export interface FilaDeRespostas {
   encerrar(motivo: MotivoDeEncerramento | null): void;
   /** `null` enquanto a tentativa segue aberta. */
   encerramento(): { readonly motivo: MotivoDeEncerramento | null } | null;
+  /**
+   * O 0:00 chegou e a conferência decidiu seguir (D259): trava a ENTRADA (novos `registrar` são ignorados) e dispara já o envio de
+   * tudo que está pendente ou com erro, como um "Tentar agora". NÃO marca nada como "não contada": isso só vem do servidor, pelo
+   * 409 ou pelo GET (`encerrar`). Não existe "destravar".
+   */
+  travar(): void;
+  travada(): boolean;
+  /** Resolve quando nada mais aguarda confirmação do servidor, ou quando o limite vence (o que vier primeiro). */
+  aguardarEnvios(limiteMs: number): Promise<void>;
   /** O aluno já escolheu alguma coisa NESTA tela? (O que veio do servidor, por `restaurar`, não conta.) */
   temEscolhaLocal(): boolean;
   /** Para o useSyncExternalStore. */

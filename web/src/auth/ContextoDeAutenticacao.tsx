@@ -21,6 +21,8 @@ export type EstadoDeAutenticacao =
 interface Valor {
   /** O cliente tipado da sessão: anexa o access e renova no 401 (D242). As telas autenticadas chamam a API por ele. */
   api: Gerente['api'];
+  /** O relógio do servidor da aba (D258): alimentado por cada resposta da API; o contador da prova o consulta. */
+  relogio: Gerente['relogio'];
   /** A sessão terminou aqui ou em outra aba (D243, D245): quem envia dados do usuário assina isto e PARA tudo. */
   aoEncerrar: Gerente['aoEncerrar'];
   /** O id da conta desta aba, para conferir antes de enviar o que ficou pendente. */
@@ -94,6 +96,7 @@ export function ProvedorDeAutenticacao({
   const valor = useMemo<Valor>(
     () => ({
       api: gerente.api,
+      relogio: gerente.relogio,
       aoEncerrar: gerente.aoEncerrar,
       contaAtual: gerente.contaAtual,
       estado,

@@ -47,6 +47,7 @@ function doErro(erro: ErroDaApi): ResultadoDoEnvio {
   }
   if (status === 401) return { tipo: 'semSessao' };
   if (status === 403) return { tipo: 'semPermissao' };
+  // O esquema do PUT de resposta só documenta o 503 (não o 429): o 429 é tratado igual ao 503, por segurança.
   if (status === 429)
     return { tipo: 'tentarDepois', segundos: erro.esperarSegundos, motivo: 'limite' };
   if (status === 503)
@@ -69,5 +70,68 @@ function pareceRespostaSalva(entrada: unknown): boolean {
 export function resultadoDoEnvio(entrada: unknown): ResultadoDoEnvio {
   if (entrada instanceof ErroDaApi) return doErro(entrada);
   if (pareceRespostaSalva(entrada)) return { tipo: 'salva' };
+  return { tipo: 'tentarDepois', segundos: null, motivo: 'rede' };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// O finalizar (POST /tentativas/{id}/finalizar): o MESMO mapeador puro, o único lugar que lê status e codigo (D254, D260).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type StatusFinal = 'FINALIZADA' | 'EXPIRADA';
+
+export type ResultadoDoFinalizar =
+  /** 200. Só o `status` é lido: a nota, o total e o resto NUNCA chegam à tela (é a 4d), então nem saem daqui. */
+  | { readonly tipo: 'finalizada'; readonly status: StatusFinal | null }
+  /**
+   * 409 `TENTATIVA_ENCERRADA`: a tentativa já estava encerrada, o que NÃO é erro. O contrato não prevê 409 no finalizar (D207: o
+   * finalizar de tentativa encerrada devolve 200 com o mesmo corpo), mas se vier é tratado assim, por segurança.
+   */
+  | { readonly tipo: 'jaEncerrada'; readonly motivo: MotivoDeEncerramento | null }
+  | {
+      readonly tipo: 'tentarDepois';
+      readonly segundos: number | null;
+      readonly motivo: 'rede' | 'servidor' | 'limite' | 'ocupado';
+    }
+  | { readonly tipo: 'tentativaDesconhecida' }
+  | { readonly tipo: 'semPermissao' }
+  | { readonly tipo: 'semSessao' }
+  | { readonly tipo: 'rejeitada'; readonly codigo: string | null };
+
+function statusDoCorpo(entrada: unknown): StatusFinal | null | undefined {
+  if (typeof entrada !== 'object' || entrada === null) return undefined;
+  const { id, status } = entrada as { id?: unknown; status?: unknown };
+  if (typeof id !== 'string' || typeof status !== 'string') return undefined;
+  return status === 'FINALIZADA' || status === 'EXPIRADA' ? status : null;
+}
+
+function doErroDoFinalizar(erro: ErroDaApi): ResultadoDoFinalizar {
+  const { status, codigo } = erro;
+  if (status === 409) {
+    return codigo === 'TENTATIVA_ENCERRADA'
+      ? { tipo: 'jaEncerrada', motivo: motivoDoDetalhe(erro) }
+      : { tipo: 'rejeitada', codigo };
+  }
+  if (status === 404) {
+    return codigo === 'TENTATIVA_NAO_ENCONTRADA'
+      ? { tipo: 'tentativaDesconhecida' }
+      : { tipo: 'rejeitada', codigo };
+  }
+  if (status === 401) return { tipo: 'semSessao' };
+  if (status === 403) return { tipo: 'semPermissao' };
+  // O esquema do finalizar só documenta 503 (e não o 429): o 429 é tratado igual por segurança, como no PUT.
+  if (status === 429)
+    return { tipo: 'tentarDepois', segundos: erro.esperarSegundos, motivo: 'limite' };
+  if (status === 503)
+    return { tipo: 'tentarDepois', segundos: erro.esperarSegundos, motivo: 'ocupado' };
+  if (status >= 500)
+    return { tipo: 'tentarDepois', segundos: erro.esperarSegundos, motivo: 'servidor' };
+  return { tipo: 'rejeitada', codigo };
+}
+
+/** `entrada` é a resposta do finalizar (200) ou o que ele lançou. Tudo que não é da API (rede, tempo esgotado) é rede. */
+export function resultadoDoFinalizar(entrada: unknown): ResultadoDoFinalizar {
+  if (entrada instanceof ErroDaApi) return doErroDoFinalizar(entrada);
+  const status = statusDoCorpo(entrada);
+  if (status !== undefined) return { tipo: 'finalizada', status };
   return { tipo: 'tentarDepois', segundos: null, motivo: 'rede' };
 }

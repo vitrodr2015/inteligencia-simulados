@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { Alternativas } from '../questao/Alternativas';
 import { Enunciado } from '../questao/Enunciado';
 import { ImagemDaQuestao } from '../questao/ImagemDaQuestao';
@@ -7,7 +8,10 @@ import { TextoDeApoio } from '../questao/TextoDeApoio';
 import { useImagensDaProva } from '../questao/useImagensDaProva';
 import { textos } from '../textos';
 import type { Tentativa } from '../provas/api';
+import { formatarRestante } from '../relogio/formato';
+import { criarTempoRestante } from '../relogio/tempoRestante';
 import { estaRespondida, textoDoEstado } from './estados';
+import type { FimDoTempo } from './fimDoTempo';
 import type { FilaDeRespostas } from './FilaDeRespostas';
 import { MapaDeQuestoes } from './MapaDeQuestoes';
 import estilos from './Prova.module.css';
@@ -28,10 +32,13 @@ interface Propriedades {
   fila: FilaDeRespostas;
   /** O servidor disse que a questão enviada não é desta tentativa (404): a tela avisa e relê a tentativa. */
   questaoSumiu: boolean;
+  /** A sequência do 0:00 (D259): o contador a dispara quando chega a zero. */
+  fim: FimDoTempo;
 }
 
 /** A prova, uma questão por tela. Responder é só `fila.registrar`: a tela não faz PUT (D254). Nunca mostra gabarito (D252). */
-export function Prova({ tentativa, fila, questaoSumiu }: Propriedades) {
+export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
+  const { relogio } = useAutenticacao();
   const questoes = useMemo(
     () => [...tentativa.questoes].sort((a, b) => a.ordem - b.ordem).map(paraTela),
     [tentativa.questoes],
@@ -42,6 +49,38 @@ export function Prova({ tentativa, fila, questaoSumiu }: Propriedades) {
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const focoPendente = useRef(false);
   const imagens = useImagensDaProva(questoes.map((questao) => questao.imagemUrl));
+
+  // O contador (D258): só exibe; quem decide o prazo é o servidor. O 0:00 dispara a conferência, nunca o finalizar direto.
+  const prazoMs = useMemo(() => {
+    const valor = Date.parse(tentativa.prazoEm);
+    return Number.isFinite(valor) ? valor : null;
+  }, [tentativa.prazoEm]);
+  const tempo = useMemo(() => criarTempoRestante(relogio, prazoMs), [relogio, prazoMs]);
+  const restanteS = useSyncExternalStore(tempo.assinar, tempo.obter);
+  const estadoDoFim = useSyncExternalStore(fim.ouvir, fim.estado);
+  const [mensagemDeTempo, setMensagemDeTempo] = useState('');
+  const ajustesVistos = useRef(0);
+  useEffect(
+    () =>
+      tempo.aoAnunciar((limiar) => {
+        // O "fim" só é anunciado quando o servidor CONFIRMA ("O tempo acabou. Enviando sua prova…"): o 0:00 local pode estar errado.
+        if (limiar > 0) setMensagemDeTempo(textos.tentativa.anuncio[limiar] ?? '');
+      }),
+    [tempo],
+  );
+  useEffect(
+    () =>
+      fim.ouvir(() => {
+        const { ajustes } = fim.estado();
+        if (ajustes === ajustesVistos.current) return;
+        ajustesVistos.current = ajustes;
+        setMensagemDeTempo(textos.tentativa.fim.ajustou);
+      }),
+    [fim],
+  );
+  useEffect(() => {
+    if (restanteS === 0) void fim.iniciar(); // single-flight: tique e visibilitychange juntos rodam uma vez só
+  }, [restanteS, fim]);
 
   const total = questoes.length;
   const posicao = Math.min(indice, total - 1);
@@ -97,7 +136,16 @@ export function Prova({ tentativa, fila, questaoSumiu }: Propriedades) {
     fila,
     questoes.map((q) => q.questaoId),
   );
-  const travada = encerramento !== null;
+  const travada = encerramento !== null || fila.travada();
+  const fase = estadoDoFim.fase;
+  const textoDaFase =
+    fase === 'conferindo'
+      ? textos.tentativa.fim.conferindo
+      : fase === 'enviando'
+        ? textos.tentativa.fim.enviando
+        : fase === 'contando'
+          ? mensagemDeTempo
+          : ''; // terminou ou falhou: o alerta próprio fala; nunca sobra um "Restam 30 segundos" velho
   const podeReenviar =
     info.estado === 'erro' && info.motivoDoErro !== 'sessao' && info.motivoDoErro !== 'permissao';
   const marcada = marcadas.has(questao.questaoId);
@@ -106,14 +154,71 @@ export function Prova({ tentativa, fila, questaoSumiu }: Propriedades) {
     <div className={estilos.prova}>
       <div className={estilos.barraSuperior}>
         <p className={estilos.progresso}>{textos.tentativa.progresso(posicao + 1, total)}</p>
-        {/* Espaço reservado para o contador de tempo da fatia 4c (sem relógio nesta fatia). */}
-        <div className={estilos.contador} data-espaco-do-contador="" aria-hidden="true" />
+        {/* O contador: role="timer" e SEM aria-live (não fala a cada segundo); os anúncios ficam em outra região. */}
+        <div
+          className={estilos.contador}
+          role="timer"
+          aria-label={textos.tentativa.contador.rotulo}
+          data-espaco-do-contador=""
+        >
+          <span className={estilos.tempo}>
+            {restanteS === null ? textos.tentativa.contador.semMedida : formatarRestante(restanteS)}
+          </span>
+          {restanteS !== null && restanteS <= 300 && (
+            <span className={estilos.alertaDeTempo}>
+              {textos.tentativa.contador.simboloDeAlerta}{' '}
+              {restanteS <= 60
+                ? textos.tentativa.contador.faltaUm
+                : textos.tentativa.contador.faltamCinco}
+            </span>
+          )}
+        </div>
       </div>
+
+      {/* Anúncios de tempo: região SEPARADA da dos avisos de pendências (D259). */}
+      <p role="status" aria-live="polite" className={estilos.aviso} data-anuncios-de-tempo="">
+        {textoDaFase}
+      </p>
+      {restanteS !== null && (
+        <button
+          type="button"
+          className={estilos.botao}
+          onClick={() => setMensagemDeTempo(textos.tentativa.contador.restam(restanteS))}
+        >
+          {textos.tentativa.contador.ouvir}
+        </button>
+      )}
 
       <p role="status" aria-live="polite" className={estilos.aviso}>
         {semConexao > 0 ? textos.tentativa.semConexao(semConexao) : ''}
       </p>
-      {encerramento !== null && (
+      {fase === 'terminou' && (
+        <p role="alert" className={estilos.aviso}>
+          {textos.tentativa.fim.terminou}
+        </p>
+      )}
+      {fase === 'falhou' && (
+        <div role="alert" className={estilos.aviso}>
+          <p>
+            {estadoDoFim.motivoDaFalha === 'tentativa'
+              ? textos.tentativa.fim.falhouSemTentativa
+              : estadoDoFim.motivoDaFalha === 'permissao'
+                ? textos.tentativa.fim.falhouSemPermissao
+                : textos.tentativa.fim.falhou}
+          </p>
+          {estadoDoFim.motivoDaFalha !== 'tentativa' &&
+            estadoDoFim.motivoDaFalha !== 'permissao' && (
+              <button
+                type="button"
+                className={estilos.botao}
+                onClick={() => void fim.tentarDeNovo()}
+              >
+                {textos.tentativa.fim.tentarDeNovo}
+              </button>
+            )}
+        </div>
+      )}
+      {encerramento !== null && fase !== 'terminou' && (
         <p role="alert" className={estilos.aviso}>
           {encerramento.motivo === 'EXPIRADA'
             ? textos.tentativa.tempoEsgotado

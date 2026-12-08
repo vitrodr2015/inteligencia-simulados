@@ -137,7 +137,40 @@ export const textos = {
     marcarRevisar: 'Marcar para revisar',
     desmarcarRevisar: 'Tirar a marca de revisão',
     tentarAgora: 'Tentar agora',
-    espacoDoContador: 'Tempo restante',
+    contador: {
+      rotulo: 'Tempo restante',
+      semMedida: '--:--',
+      faltamCinco: 'Faltam menos de 5 minutos',
+      faltaUm: 'Falta menos de 1 minuto',
+      simboloDeAlerta: '⚠',
+      ouvir: 'Ouvir o tempo restante',
+      restam: (segundos: number): string => {
+        const minutos = Math.floor(segundos / 60);
+        const resto = segundos % 60;
+        const m = `${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`;
+        const s = `${resto} ${resto === 1 ? 'segundo' : 'segundos'}`;
+        return minutos === 0 ? `Restam ${s}.` : `Restam ${m} e ${s}.`;
+      },
+    },
+    anuncio: {
+      600: 'Restam 10 minutos.',
+      300: 'Restam 5 minutos.',
+      60: 'Resta 1 minuto.',
+      30: 'Restam 30 segundos.',
+      0: 'O tempo acabou.',
+    } as Record<number, string>,
+    fim: {
+      conferindo: 'Conferindo o tempo…',
+      ajustou: 'Ajustamos o relógio com o servidor.',
+      enviando: 'O tempo acabou. Enviando sua prova…',
+      terminou:
+        'O tempo acabou. As respostas que o servidor não confirmou podem não ter sido contadas; elas aparecem marcadas.',
+      falhou:
+        'Não foi possível enviar a sua prova agora. As respostas que o servidor já confirmou valem; as outras podem não ser contadas.',
+      falhouSemTentativa: 'Não encontramos esta tentativa para enviar a prova.',
+      falhouSemPermissao: 'Esta conta não pode enviar esta prova.',
+      tentarDeNovo: 'Tentar de novo',
+    },
     semConexao: (n: number) =>
       `Sem conexão: ${n} ${n === 1 ? 'resposta aguarda' : 'respostas aguardam'} envio.`,
     estado: {

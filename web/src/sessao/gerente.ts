@@ -4,6 +4,7 @@ import { codigoDoCorpo, erroDaResposta, esperaDoCabecalho } from '../api/erro';
 import type { components } from '../api/schema';
 import type { Armazenamento } from './armazenamento';
 import type { Bloqueio } from './bloqueio';
+import { criarRelogioDoServidor, type RelogioDoServidor } from '../relogio/relogioDoServidor';
 import type { Canal, EventoDoCanal } from './canal';
 
 export type Usuario = components['schemas']['UsuarioResponse'];
@@ -66,6 +67,8 @@ export interface Dependencias {
   canal: Canal;
   /** Relógio local em ms; injetável para testar a regra dos ~20 s. */
   agora?: () => number;
+  /** O relógio do servidor da aba (D258): recebe uma amostra de CADA resposta da API, neste middleware e só aqui. */
+  relogio?: RelogioDoServidor;
 }
 
 function ehRotaDeAutenticacao(pedido: Request): boolean {
@@ -86,6 +89,7 @@ export function criarGerente({
   bloqueio,
   canal,
   agora = Date.now,
+  relogio = criarRelogioDoServidor(),
 }: Dependencias) {
   /**
    * O access token vive SÓ aqui, na memória (D239). Nunca vai para estado do React, cache do React Query, chave de query, URL,
@@ -311,6 +315,7 @@ export function criarGerente({
   const copiasParaRepetir = new WeakMap<Request, Request>();
   const middleware: Middleware = {
     onRequest({ request }) {
+      relogio.aoEnviar(request); // o instante do ENVIO de TODO pedido (D258), antes de qualquer outra coisa
       if (ehRotaDeAutenticacao(request)) return undefined;
       const semRenovacao = request.headers.has(MARCA_SEM_RENOVACAO);
       request.headers.delete(MARCA_SEM_RENOVACAO); // a marca é interna: nunca sai pela rede
@@ -320,6 +325,7 @@ export function criarGerente({
       return request;
     },
     async onResponse({ request, response }) {
+      relogio.aoReceber(request, response); // e a amostra de TODA resposta, com o `Date` do servidor
       const copia = copiasParaRepetir.get(request);
       if (copia === undefined) return undefined; // rota de autenticação: sem repetição
       copiasParaRepetir.delete(request);
@@ -343,6 +349,8 @@ export function criarGerente({
   return {
     /** O cliente tipado deste gerente (com o middleware ligado): as telas chamam a API por ele. */
     api,
+    /** O relógio do servidor desta aba: a tela do contador o consulta (D258). */
+    relogio,
     middleware,
     renovar,
 

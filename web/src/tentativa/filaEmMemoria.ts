@@ -64,6 +64,7 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
   let versao = 0;
   let descartada = false;
   let encerramento: { motivo: MotivoDeEncerramento | null } | null = null;
+  let travada = false;
 
   const chave = (questaoId: string) => `${opcoes.contaId}:${opcoes.tentativaId}:${questaoId}`;
 
@@ -246,7 +247,7 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
 
   return {
     registrar(questaoId, alternativa) {
-      if (descartada || encerramento !== null) return;
+      if (descartada || encerramento !== null || travada) return;
       const registro = obter(questaoId);
       registro.local = true;
       registro.escolha = alternativa;
@@ -320,6 +321,41 @@ export function criarFilaEmMemoria(opcoes: OpcoesDaFila): FilaDeRespostas & {
 
     encerrar,
     encerramento: () => encerramento,
+
+    travar() {
+      if (descartada || encerramento !== null || travada) return;
+      travada = true;
+      for (const registro of registros.values()) {
+        if (registro.estado === 'erro' || registro.estado === 'pendente') enviarAgora(registro);
+      }
+      avisar();
+    },
+    travada: () => travada,
+
+    aguardarEnvios(limiteMs) {
+      const nadaAguardando = () =>
+        descartada ||
+        ![...registros.values()].some(
+          (r) => r.estado === 'pendente' || r.estado === 'enviando' || r.estado === 'erro',
+        );
+      return new Promise<void>((resolver) => {
+        if (nadaAguardando()) {
+          resolver();
+          return;
+        }
+        const concluir = () => {
+          clearTimeout(temporizador);
+          ouvintes.delete(verificar);
+          resolver();
+        };
+        const verificar = () => {
+          if (nadaAguardando()) concluir();
+        };
+        const temporizador = setTimeout(concluir, limiteMs);
+        ouvintes.add(verificar);
+      });
+    },
+
     temEscolhaLocal: () => [...registros.values()].some((registro) => registro.local),
     obterVersao: () => versao,
 
