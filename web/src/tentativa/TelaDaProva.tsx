@@ -1,13 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErroDaApi } from '../api/erro';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { mensagemGeral } from '../paginas/mensagens';
 import { buscarTentativa, chaveDaTentativa } from '../provas/api';
+import type { FilaPersistente } from '../fila/filaPersistente';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
+import type { EventoDaFila } from './FilaDeRespostas';
 import { Prova } from './Prova';
+import estilos from './Prova.module.css';
 import { TelaFinal } from './TelaFinal';
 import { useFilaDeRespostas } from './useFilaDeRespostas';
 import { useFimDoTempo } from './useFimDoTempo';
@@ -19,6 +22,49 @@ import { useFimDoTempo } from './useFimDoTempo';
  */
 export function TelaDaProva({ id }: { id: string }) {
   useTitulo(textos.tentativa.titulo);
+  const { estado } = useAutenticacao();
+  const contaId = estado.status === 'logado' ? estado.usuario.id : '';
+  const aoEventoRef = useRef<((evento: EventoDaFila) => void) | null>(null);
+  const prazoRef = useRef<number | null>(null);
+  const fila = useFilaDeRespostas({
+    contaId,
+    tentativaId: id,
+    aoEvento: (evento) => aoEventoRef.current?.(evento),
+    prazoEm: () => prazoRef.current,
+  });
+  const disco = fila.estadoDoDisco();
+
+  return (
+    <>
+      {/* O armazenamento falhou (D275): a fila segue só em memória; o aviso é FIXO e a prova nunca bloqueia por isso. */}
+      {disco.falhou && (
+        <p role="status" className={estilos.aviso}>
+          {textos.tentativa.armazenamento.falhou}
+        </p>
+      )}
+      {/* A fila é lida do disco ANTES do primeiro GET e da prova (D271). */}
+      {disco.carga !== 'pronta' ? (
+        <p role="status">
+          {disco.bloqueada ? textos.tentativa.armazenamento.bloqueado : textos.tentativa.carregando}
+        </p>
+      ) : (
+        <ProvaDaTentativa id={id} fila={fila} aoEventoRef={aoEventoRef} prazoRef={prazoRef} />
+      )}
+    </>
+  );
+}
+
+function ProvaDaTentativa({
+  id,
+  fila,
+  aoEventoRef,
+  prazoRef,
+}: {
+  id: string;
+  fila: FilaPersistente;
+  aoEventoRef: RefObject<((evento: EventoDaFila) => void) | null>;
+  prazoRef: RefObject<number | null>;
+}) {
   const { api, estado } = useAutenticacao();
   const navegar = useNavigate();
   const clienteDeConsultas = useQueryClient();
@@ -37,10 +83,19 @@ export function TelaDaProva({ id }: { id: string }) {
     statusConhecido.current = consulta.data?.status ?? null;
   });
 
-  const fila = useFilaDeRespostas({
+  const fim = useFimDoTempo({
     contaId,
     tentativaId: id,
-    aoEvento: (evento) => {
+    fila,
+    aoTerminar: (motivo) => {
+      fila.encerrar(motivo); // o servidor encerrou: trava, para os reenvios e marca "não contada" o que não chegou
+      // Voltar a esta rota depois mostra o estado ENCERRADO, nunca a prova de antes (D263).
+      void clienteDeConsultas.invalidateQueries({ queryKey: chaveDaTentativa(id) });
+    },
+  });
+
+  useEffect(() => {
+    aoEventoRef.current = (evento) => {
       if (evento.tipo === 'tentativaDesconhecida') {
         void navegar('/', { replace: true, state: { aviso: 'tentativa-nao-encontrada' } });
         return;
@@ -54,30 +109,28 @@ export function TelaDaProva({ id }: { id: string }) {
       ) {
         void recarregar.current();
       }
-    },
-  });
-
-  const fim = useFimDoTempo({
-    contaId,
-    tentativaId: id,
-    fila,
-    aoTerminar: (motivo) => {
-      fila.encerrar(motivo); // o servidor encerrou: trava, para os reenvios e marca "não contada" o que não chegou
-      // Voltar a esta rota depois mostra o estado ENCERRADO, nunca a prova de antes (D263).
-      void clienteDeConsultas.invalidateQueries({ queryKey: chaveDaTentativa(id) });
-    },
+    };
   });
 
   const dados = consulta.data;
+  const retomou = useRef(false);
   useEffect(() => {
     if (dados === undefined) return;
+    const prazo = Date.parse(dados.prazoEm);
+    prazoRef.current = Number.isFinite(prazo) ? prazo : null; // a validade dos registros do disco (prazoEm + 10 min)
+    const encerrada = dados.status !== 'EM_ANDAMENTO';
+    // O GET mostra a tentativa ENCERRADA: o que veio do disco não vale e nada é reenviado (D271).
+    if (encerrada) void fila.descartarEncerrada();
     fila.restaurar(
       dados.respostas.map(({ questaoId, alternativa }) => ({ questaoId, alternativa })),
     );
-    if (dados.status !== 'EM_ANDAMENTO') {
+    if (encerrada) {
       fila.encerrar(dados.status === 'EXPIRADA' ? 'EXPIRADA' : 'FINALIZADA');
+    } else if (!retomou.current) {
+      retomou.current = true;
+      fila.retomar(); // o que estava pendente no disco é reenviado (conta conferida, recuo e Retry-After de sempre)
     }
-  }, [dados, fila]);
+  }, [dados, fila, prazoRef]);
 
   const voltar = (
     <p>
@@ -164,7 +217,14 @@ export function TelaDaProva({ id }: { id: string }) {
           </button>
         </div>
       )}
-      <Prova tentativa={dados} fila={fila} questaoSumiu={questaoSumiu} fim={fim} />
+      <Prova
+        tentativa={dados}
+        fila={fila}
+        questaoSumiu={questaoSumiu}
+        fim={fim}
+        marcasIniciais={fila.marcasCarregadas()}
+        aoMudarMarcas={fila.gravarMarcas}
+      />
       {/* No fim e na falha o link já está DENTRO do aviso (D264): um só, não dois. */}
       {fim.estado().fase !== 'terminou' && fim.estado().fase !== 'falhou' && voltar}
     </>

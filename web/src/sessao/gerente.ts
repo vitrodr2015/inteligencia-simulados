@@ -2,6 +2,11 @@ import type { Middleware } from 'openapi-fetch';
 import type { criarCliente } from '../api/cliente';
 import { codigoDoCorpo, erroDaResposta, esperaDoCabecalho } from '../api/erro';
 import type { components } from '../api/schema';
+import {
+  criarArmazenamentoDaFilaEmMemoria,
+  type ArmazenamentoDaFila,
+} from '../fila/armazenamentoDaFila';
+import { TEMPOS_PADRAO, type TemposDaFila } from '../fila/persistenciaDaFila';
 import type { Armazenamento } from './armazenamento';
 import type { Bloqueio } from './bloqueio';
 import { criarRelogioDoServidor, type RelogioDoServidor } from '../relogio/relogioDoServidor';
@@ -69,6 +74,10 @@ export interface Dependencias {
   agora?: () => number;
   /** O relógio do servidor da aba (D258): recebe uma amostra de CADA resposta da API, neste middleware e só aqui. */
   relogio?: RelogioDoServidor;
+  /** O armazenamento da fila de respostas e das marcas (fatia 5a): o mesmo banco da sessão. Sem ele, só memória. */
+  armazenamentoDaFila?: ArmazenamentoDaFila;
+  /** Os tempos da gravação em lote da fila (os testes de tela usam lote sem temporizador). */
+  temposDaFila?: TemposDaFila;
 }
 
 function ehRotaDeAutenticacao(pedido: Request): boolean {
@@ -90,6 +99,8 @@ export function criarGerente({
   canal,
   agora = Date.now,
   relogio = criarRelogioDoServidor(),
+  armazenamentoDaFila = criarArmazenamentoDaFilaEmMemoria(),
+  temposDaFila = TEMPOS_PADRAO,
 }: Dependencias) {
   /**
    * O access token vive SÓ aqui, na memória (D239). Nunca vai para estado do React, cache do React Query, chave de query, URL,
@@ -426,6 +437,11 @@ export function criarGerente({
       ouvintes.add(ouvinte);
       return () => ouvintes.delete(ouvinte);
     },
+
+    /** O armazenamento da fila de respostas (D268), o relógio local para a validade dos registros e os tempos do lote. */
+    armazenamentoDaFila,
+    temposDaFila,
+    agora,
 
     /** O id público da conta com que esta aba está logada (ou null). Não é segredo; a fila de respostas confere antes de enviar (D257). */
     contaAtual: (): string | null => contaDaAba,

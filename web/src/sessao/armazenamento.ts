@@ -1,12 +1,13 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 // O refresh token vive SÓ aqui (IndexedDB), nunca no armazenamento simples do navegador nem em cookie (CLAUDE.md, regra 1, e D239).
-// Um banco único e versionado, com um objeto (store) por assunto: a sessão é a "sessao"; a fila offline da fatia 5 terá o
-// seu próprio objeto e NUNCA mexe neste.
+// Um banco único e versionado, com um objeto (store) por assunto: a sessão é a "sessao"; a fila de respostas (fatia 5) usa os
+// seus próprios objetos (`fila` e `marcas`) e NUNCA mexe neste. A conexão é UMA por aba, aberta por `abrirBanco` e dividida entre
+// o armazenamento da sessão e o da fila.
 
 export const NOME_DO_BANCO = 'simulados-etec';
 /** Sobe a cada objeto novo; o upgrade abaixo cria só o que falta e nunca apaga o que já existe. */
-export const VERSAO_DO_BANCO = 1;
+export const VERSAO_DO_BANCO = 2;
 const CHAVE_DA_SESSAO = 'atual';
 
 /**
@@ -24,14 +25,99 @@ export interface SessaoGravada {
   readonly contaId?: string;
 }
 
-interface EsquemaDoBanco extends DBSchema {
+/**
+ * Uma resposta ainda NÃO confirmada pelo servidor (D268). Só ids públicos, a letra (ou null = em branco) e carimbos de tempo:
+ * NUNCA token, e-mail, nome, gabarito, explicação, enunciado nem `tempoGastoMs`. A chave é `<contaId>:<tentativaId>:<questaoId>`.
+ */
+export interface RegistroDaFila {
+  readonly contaId: string;
+  readonly tentativaId: string;
+  readonly questaoId: string;
+  /** A letra A a E, ou null = deixada em branco. */
+  readonly alternativa: string | null;
+  /** Cresce a cada escolha desta questão: a última vence e um PUT velho nunca confirma uma escolha nova. */
+  readonly sequencia: number;
+  /** Na 5a só se grava `pendente`; `naoContada` já está previsto para a 5c. */
+  readonly estado: 'pendente' | 'naoContada';
+  readonly atualizadoEm: number;
+  /** `prazoEm` + 10 min, em ms: depois disso o registro vale lixo e é apagado. */
+  readonly validaAte: number;
+}
+
+/** As marcas de revisão de uma tentativa (store separado: uma marca nunca cria resposta pendente). Chave `<contaId>:<tentativaId>`. */
+export interface RegistroDeMarcas {
+  readonly contaId: string;
+  readonly tentativaId: string;
+  readonly questaoIds: readonly string[];
+  readonly atualizadoEm: number;
+  readonly validaAte: number;
+}
+
+export interface EsquemaDoBanco extends DBSchema {
   sessao: { key: string; value: SessaoGravada };
+  fila: { key: string; value: RegistroDaFila };
+  marcas: { key: string; value: RegistroDeMarcas };
 }
 
 /** Upgrade versionado: cada versão cria só o objeto que é dela. */
 export function atualizarEsquema(db: IDBPDatabase<EsquemaDoBanco>, versaoAntiga: number): void {
   if (versaoAntiga < 1) db.createObjectStore('sessao');
-  // Fatia 5 (fila offline): if (versaoAntiga < 2) db.createObjectStore('fila', { autoIncrement: true });
+  // v2 (fatia 5a): só CRIA os dois objetos novos; nunca apaga nem reescreve o que já existe (a sessão fica intacta).
+  if (versaoAntiga < 2) {
+    db.createObjectStore('fila');
+    db.createObjectStore('marcas');
+  }
+}
+
+/** A conexão com o banco da aba: aberta na primeira vez que alguém precisa e reaproveitada. */
+export interface Banco {
+  abrir(): Promise<IDBPDatabase<EsquemaDoBanco>>;
+  fechar(): Promise<void>;
+  /** Avisa quando o upgrade fica BLOQUEADO por outra conexão que não soltou o banco. Devolve a função que cancela. */
+  aoBloquear(ouvinte: () => void): () => void;
+}
+
+export function abrirBanco(nome: string = NOME_DO_BANCO): Banco {
+  let conexao: Promise<IDBPDatabase<EsquemaDoBanco>> | null = null;
+  const ouvintes = new Set<() => void>();
+
+  function abrir() {
+    conexao ??= openDB<EsquemaDoBanco>(nome, VERSAO_DO_BANCO, {
+      upgrade: (db, versaoAntiga) => atualizarEsquema(db, versaoAntiga),
+      blocked: () => {
+        for (const ouvinte of [...ouvintes]) ouvinte();
+      },
+      // Outra aba pediu uma versão nova do banco: solta a conexão para não travar o upgrade dela.
+      blocking: () => void fechar(),
+      terminated: () => {
+        conexao = null;
+      },
+    }).catch((erro: unknown) => {
+      conexao = null; // uma falha ao abrir não fica gravada: a próxima tentativa abre de novo
+      throw erro;
+    });
+    return conexao;
+  }
+
+  async function fechar() {
+    if (conexao === null) return;
+    const aberta = conexao;
+    conexao = null;
+    try {
+      (await aberta).close();
+    } catch {
+      // a abertura tinha falhado: nada a fechar
+    }
+  }
+
+  return {
+    abrir,
+    fechar,
+    aoBloquear(ouvinte) {
+      ouvintes.add(ouvinte);
+      return () => ouvintes.delete(ouvinte);
+    },
+  };
 }
 
 export interface Armazenamento {
@@ -58,28 +144,13 @@ function ehSessaoValida(valor: unknown): valor is SessaoGravada {
   );
 }
 
-/** Abre o banco na primeira vez que alguém precisa dele e reaproveita a conexão. */
-export function criarArmazenamento(nome: string = NOME_DO_BANCO): Armazenamento {
-  let banco: Promise<IDBPDatabase<EsquemaDoBanco>> | null = null;
-
-  function abrir() {
-    banco ??= openDB<EsquemaDoBanco>(nome, VERSAO_DO_BANCO, {
-      upgrade: (db, versaoAntiga) => atualizarEsquema(db, versaoAntiga),
-      // Outra aba pediu uma versão nova do banco: solta a conexão para não travar o upgrade dela.
-      blocking: () => void fechar(),
-      terminated: () => {
-        banco = null;
-      },
-    });
-    return banco;
-  }
-
-  async function fechar() {
-    if (banco === null) return;
-    const aberto = await banco;
-    banco = null;
-    aberto.close();
-  }
+/** O armazenamento da SESSÃO sobre a conexão da aba (`banco`; por padrão abre a sua própria). */
+export function criarArmazenamento(
+  nome: string = NOME_DO_BANCO,
+  banco: Banco = abrirBanco(nome),
+): Armazenamento {
+  const abrir = () => banco.abrir();
+  const fechar = () => banco.fechar();
 
   return {
     async lerSessao() {

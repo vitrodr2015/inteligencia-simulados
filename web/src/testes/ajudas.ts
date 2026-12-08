@@ -1,6 +1,7 @@
 import { HttpResponse } from 'msw';
 import { criarCliente } from '../api/cliente';
-import { criarArmazenamento } from '../sessao/armazenamento';
+import { criarArmazenamentoDaFila } from '../fila/armazenamentoDaFila';
+import { abrirBanco, criarArmazenamento } from '../sessao/armazenamento';
 import { criarBloqueio, type Gerenciador } from '../sessao/bloqueio';
 import { criarCanal } from '../sessao/canal';
 import type { RelogioDoServidor } from '../relogio/relogioDoServidor';
@@ -92,10 +93,15 @@ export function criarAba(
   } = {},
 ) {
   const api = criarCliente();
-  const armazenamento = criarArmazenamento(opcoes.banco);
+  const banco = abrirBanco(opcoes.banco);
+  const armazenamento = criarArmazenamento(opcoes.banco, banco);
+  const armazenamentoDaFila = criarArmazenamentoDaFila(banco);
   const gerente = criarGerente({
     api,
     armazenamento,
+    armazenamentoDaFila,
+    // Nos testes de tela o lote sai sem temporizador (o relógio falso não o seguraria); os testes da fila usam os tempos reais.
+    temposDaFila: { atrasoDoLoteMs: 0, limiteDaGravacaoMs: 1000 },
     bloqueio: criarBloqueio(opcoes.gerenciador),
     canal: criarCanal(opcoes.canal ?? `canal-de-teste-${++contador}`),
     agora: () => relogio.agora,
@@ -108,7 +114,7 @@ export function criarAba(
       void armazenamento.fechar();
     },
   });
-  return { api, armazenamento, gerente };
+  return { api, armazenamento, armazenamentoDaFila, banco, gerente };
 }
 
 export function fecharAbas() {

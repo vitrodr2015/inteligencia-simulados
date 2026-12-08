@@ -27,6 +27,10 @@ interface Valor {
   aoEncerrar: Gerente['aoEncerrar'];
   /** O id da conta desta aba, para conferir antes de enviar o que ficou pendente. */
   contaAtual: Gerente['contaAtual'];
+  /** A fila de respostas e as marcas em disco (fatia 5a), o relógio local da validade e os tempos do lote. */
+  armazenamentoDaFila: Gerente['armazenamentoDaFila'];
+  temposDaFila: Gerente['temposDaFila'];
+  agora: Gerente['agora'];
   estado: EstadoDeAutenticacao;
   entrar(email: string, senha: string): Promise<void>;
   cadastrar(dados: DadosDeCadastro): Promise<void>;
@@ -99,6 +103,9 @@ export function ProvedorDeAutenticacao({
       relogio: gerente.relogio,
       aoEncerrar: gerente.aoEncerrar,
       contaAtual: gerente.contaAtual,
+      armazenamentoDaFila: gerente.armazenamentoDaFila,
+      temposDaFila: gerente.temposDaFila,
+      agora: gerente.agora,
       estado,
       async entrar(email, senha) {
         // O gerente só abre a sessão se o perfil (GET /me) vier; se não vier, nada fica gravado e o refresh é revogado (D245).
