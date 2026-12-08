@@ -8,7 +8,7 @@ import {
 } from '../fila/armazenamentoDaFila';
 import { TEMPOS_PADRAO, type TemposDaFila } from '../fila/persistenciaDaFila';
 import type { Armazenamento } from './armazenamento';
-import type { Bloqueio } from './bloqueio';
+import type { Bloqueio, Gerenciador } from './bloqueio';
 import { criarRelogioDoServidor, type RelogioDoServidor } from '../relogio/relogioDoServidor';
 import type { Canal, EventoDoCanal } from './canal';
 
@@ -78,6 +78,8 @@ export interface Dependencias {
   armazenamentoDaFila?: ArmazenamentoDaFila;
   /** Os tempos da gravação em lote da fila (os testes de tela usam lote sem temporizador). */
   temposDaFila?: TemposDaFila;
+  /** Os Web Locks da UMA aba por prova (fatia 5b, D270). Sem ele não há proteção de aba única (jsdom, navegador antigo). */
+  gerenciadorDeProva?: Gerenciador;
 }
 
 function ehRotaDeAutenticacao(pedido: Request): boolean {
@@ -101,6 +103,7 @@ export function criarGerente({
   relogio = criarRelogioDoServidor(),
   armazenamentoDaFila = criarArmazenamentoDaFilaEmMemoria(),
   temposDaFila = TEMPOS_PADRAO,
+  gerenciadorDeProva,
 }: Dependencias) {
   /**
    * O access token vive SÓ aqui, na memória (D239). Nunca vai para estado do React, cache do React Query, chave de query, URL,
@@ -442,6 +445,7 @@ export function criarGerente({
     armazenamentoDaFila,
     temposDaFila,
     agora,
+    gerenciadorDeProva,
 
     /** O id público da conta com que esta aba está logada (ou null). Não é segredo; a fila de respostas confere antes de enviar (D257). */
     contaAtual: (): string | null => contaDaAba,

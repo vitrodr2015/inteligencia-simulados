@@ -94,6 +94,8 @@ export function criarAba(
     /** O armazenamento da fila (os testes da 5a trocam por um que falha, trava ou espia). */
     armazenamentoDaFila?: ArmazenamentoDaFila;
     temposDaFila?: TemposDaFila;
+    /** Os locks da UMA aba por prova (5b). Padrão: nenhum (sem proteção, como no jsdom). */
+    gerenciadorDeProva?: Gerenciador;
   } = {},
 ) {
   const api = criarCliente();
@@ -106,6 +108,7 @@ export function criarAba(
     armazenamentoDaFila,
     // Nos testes de tela o lote sai sem temporizador (o relógio falso não o seguraria); os testes da fila usam os tempos reais.
     temposDaFila: opcoes.temposDaFila ?? { atrasoDoLoteMs: 0, limiteDaGravacaoMs: 1000 },
+    ...(opcoes.gerenciadorDeProva ? { gerenciadorDeProva: opcoes.gerenciadorDeProva } : {}),
     bloqueio: criarBloqueio(opcoes.gerenciador),
     canal: criarCanal(opcoes.canal ?? `canal-de-teste-${++contador}`),
     agora: () => relogio.agora,

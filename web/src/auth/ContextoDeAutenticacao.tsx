@@ -31,6 +31,8 @@ interface Valor {
   armazenamentoDaFila: Gerente['armazenamentoDaFila'];
   temposDaFila: Gerente['temposDaFila'];
   agora: Gerente['agora'];
+  /** Os Web Locks da UMA aba por prova (D270); undefined = sem proteção. */
+  gerenciadorDeProva: Gerente['gerenciadorDeProva'];
   estado: EstadoDeAutenticacao;
   entrar(email: string, senha: string): Promise<void>;
   cadastrar(dados: DadosDeCadastro): Promise<void>;
@@ -106,6 +108,7 @@ export function ProvedorDeAutenticacao({
       armazenamentoDaFila: gerente.armazenamentoDaFila,
       temposDaFila: gerente.temposDaFila,
       agora: gerente.agora,
+      gerenciadorDeProva: gerente.gerenciadorDeProva,
       estado,
       async entrar(email, senha) {
         // O gerente só abre a sessão se o perfil (GET /me) vier; se não vier, nada fica gravado e o refresh é revogado (D245).

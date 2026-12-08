@@ -182,6 +182,11 @@ export const textos = {
     /** Número como a API entrega, em pt-BR, no máximo 2 casas decimais. */
     numero: (valor: number): string =>
       new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(valor),
+    // UMA aba por prova (fatia 5b, D270).
+    outraAba: {
+      aviso: 'Esta prova já está aberta em outra aba ou janela. Feche a outra para continuar aqui.',
+      assumiu: 'Esta aba assumiu a prova',
+    },
     // O armazenamento em disco da fila (fatia 5a, D275).
     armazenamento: {
       falhou: 'As respostas não ficarão guardadas se você fechar esta página.',
