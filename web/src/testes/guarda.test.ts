@@ -11,6 +11,9 @@ const fontes = import.meta.glob(
   },
 ) as Record<string, string>;
 
+/** O caminho da API do resultado: "/resultado" NÃO seguido de letra (nomes como ./resultadoDoEnvio não contam). */
+const caminhoDoResultado = new RegExp(String.raw`/resultado(?![A-Za-z0-9_])`);
+
 const PROIBIDOS: Record<string, string> = {
   html: 'dangerously' + 'SetInnerHTML',
   local: 'local' + 'Storage',
@@ -42,6 +45,50 @@ describe('guarda das regras do front', () => {
     });
   }
 
+  it('deve a guarda do resultado AINDA pegar o caminho /resultado e /tentativas/x/resultado (e nao os nomes parecidos)', () => {
+    const deveriaPegar = [
+      "api.GET('/api/v1/tentativas/{id}/resultado', {})",
+      'fetch(`/api/v1/tentativas/${id}/resultado`)',
+      "const caminho = '/resultado';",
+      "get('/tentativas/x/resultado')",
+      'url = "/tentativas/123/resultado?x=1"',
+      '/resultado',
+    ];
+    const naoDeveriaPegar = [
+      "import { resultadoDoEnvio } from './resultadoDoEnvio';",
+      "import { resultadoDoFinalizar } from './resultadoDoEnvio'",
+      'const resultadoFinal = 1; // ResultadoFinal',
+      "'/api/v1/tentativas/{id}/finalizar'",
+    ];
+
+    for (const texto of deveriaPegar) expect(caminhoDoResultado.test(texto), texto).toBe(true);
+    for (const texto of naoDeveriaPegar) expect(caminhoDoResultado.test(texto), texto).toBe(false);
+  });
+
+  it('deve ninguem na tela da prova ler o relogio para decidir o prazo (so o modulo do relogio le Date.now e performance.now)', () => {
+    const daTela = Object.entries(fontes).filter(
+      ([arquivo]) =>
+        arquivo.startsWith('/src/tentativa/') ||
+        arquivo.startsWith('/src/questao/') ||
+        arquivo.startsWith('/src/paginas/') ||
+        arquivo.startsWith('/src/provas/'),
+    );
+    expect(daTela.length).toBeGreaterThan(10); // a guarda não pode passar por não ver nada
+    const leituraDoRelogio = new RegExp(
+      String.raw`\bDate\.now\s*\(|\bperformance\.now\s*\(|new\s+Date\s*\(\s*\)`,
+    );
+
+    const achados = daTela
+      .filter(([, texto]) => leituraDoRelogio.test(texto))
+      .map(([arquivo]) => arquivo);
+
+    expect(achados).toEqual([]);
+    expect(leituraDoRelogio.test('const agora = Date.now();')).toBe(true);
+    expect(leituraDoRelogio.test('performance.now ()')).toBe(true);
+    expect(leituraDoRelogio.test('new Date()')).toBe(true);
+    expect(leituraDoRelogio.test('Date.parse(tentativa.prazoEm)')).toBe(false);
+  });
+
   it('deve nao existir eval nem new Function no codigo-fonte do app (nada transforma texto em codigo)', () => {
     const avaliacao = new RegExp(String.raw`\beval\s*\(`);
     const construtor = new RegExp(String.raw`new\s+Function\b`);
@@ -71,7 +118,6 @@ describe('guarda das regras do front', () => {
     expect(daProva.length).toBeGreaterThan(8); // a guarda não pode passar por não ver nada
 
     // O caminho da API ("/resultado" não seguido de letra: nomes como ./resultadoDoEnvio não contam) e os tipos do resultado.
-    const caminhoDoResultado = new RegExp(String.raw`/resultado(?![A-Za-z0-9_])`);
     const tipos = ['ResultadoResponse', 'ItemDoResultadoResponse'];
     const achados = daProva
       .filter(

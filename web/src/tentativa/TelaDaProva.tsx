@@ -9,6 +9,7 @@ import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
 import { Prova } from './Prova';
 import { useFilaDeRespostas } from './useFilaDeRespostas';
+import { useFimDoTempo } from './useFimDoTempo';
 
 /**
  * A tela da prova (D253). Abre na hora com a tentativa que já está no cache (veio do POST /tentativas) e SEMPRE reconsulta o
@@ -48,6 +49,13 @@ export function TelaDaProva({ id }: { id: string }) {
         void recarregar.current();
       }
     },
+  });
+
+  const fim = useFimDoTempo({
+    contaId,
+    tentativaId: id,
+    fila,
+    aoTerminar: (motivo) => fila.encerrar(motivo), // o servidor encerrou: trava, para os reenvios e marca "não contada" o que não chegou
   });
 
   const dados = consulta.data;
@@ -94,7 +102,11 @@ export function TelaDaProva({ id }: { id: string }) {
     return <p role="status">{textos.tentativa.carregando}</p>;
   }
 
-  if (dados.status !== 'EM_ANDAMENTO' && !fila.temEscolhaLocal()) {
+  if (
+    dados.status !== 'EM_ANDAMENTO' &&
+    !fila.temEscolhaLocal() &&
+    fim.estado().fase === 'contando'
+  ) {
     // Abriu uma tentativa que já terminou: nada é enviado e nenhuma alternativa fica habilitada.
     return (
       <>
@@ -125,7 +137,7 @@ export function TelaDaProva({ id }: { id: string }) {
           </button>
         </div>
       )}
-      <Prova tentativa={dados} fila={fila} questaoSumiu={questaoSumiu} />
+      <Prova tentativa={dados} fila={fila} questaoSumiu={questaoSumiu} fim={fim} />
       {voltar}
     </>
   );
