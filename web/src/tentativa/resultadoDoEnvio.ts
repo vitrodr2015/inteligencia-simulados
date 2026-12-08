@@ -96,9 +96,14 @@ export type ResultadoDoFinalizar =
    */
   | {
       readonly tipo: 'finalizada';
-      readonly status: StatusFinal | null;
+      readonly status: StatusFinal;
       readonly nota: NotaDaTentativa | null;
     }
+  /**
+   * 200 cujo `status` NÃO é FINALIZADA nem EXPIRADA (nulo, desconhecido ou EM_ANDAMENTO): a tentativa NÃO está encerrada (D267). A tela
+   * segue com a prova à mostra, o aviso e o "Tentar de novo".
+   */
+  | { readonly tipo: 'naoEncerrada' }
   /**
    * 409 `TENTATIVA_ENCERRADA`: a tentativa já estava encerrada, o que NÃO é erro. O contrato não prevê 409 no finalizar (D207: o
    * finalizar de tentativa encerrada devolve 200 com o mesmo corpo), mas se vier é tratado assim, por segurança.
@@ -117,7 +122,7 @@ export type ResultadoDoFinalizar =
 function statusDoCorpo(entrada: unknown): StatusFinal | null | undefined {
   if (typeof entrada !== 'object' || entrada === null) return undefined;
   const { id, status } = entrada as { id?: unknown; status?: unknown };
-  if (typeof id !== 'string' || typeof status !== 'string') return undefined;
+  if (typeof id !== 'string' || (typeof status !== 'string' && status !== null)) return undefined;
   return status === 'FINALIZADA' || status === 'EXPIRADA' ? status : null;
 }
 
@@ -168,8 +173,7 @@ function doErroDoFinalizar(erro: ErroDaApi): ResultadoDoFinalizar {
 export function resultadoDoFinalizar(entrada: unknown): ResultadoDoFinalizar {
   if (entrada instanceof ErroDaApi) return doErroDoFinalizar(entrada);
   const status = statusDoCorpo(entrada);
-  if (status !== undefined) {
-    return { tipo: 'finalizada', status, nota: status === null ? null : notaDoCorpo(entrada) };
-  }
+  if (status === null) return { tipo: 'naoEncerrada' };
+  if (status !== undefined) return { tipo: 'finalizada', status, nota: notaDoCorpo(entrada) };
   return { tipo: 'tentarDepois', segundos: null, motivo: 'rede' };
 }

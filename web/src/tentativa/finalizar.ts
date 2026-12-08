@@ -22,6 +22,8 @@ export type ResultadoFinal =
       readonly motivo: MotivoDeEncerramento | null;
       /** A lista branca do 200 (D263); null no 409 de "já encerrada", que não traz corpo. */
       readonly nota: NotaDaTentativa | null;
+      /** `true` quando veio do 200 do finalizar: sem nota, a tela final é a NEUTRA (D267). */
+      readonly doFinalizar: boolean;
     }
   | { readonly tipo: 'falhou'; readonly motivo: MotivoDaFalhaDoFinalizar }
   /** A conta da aba mudou ou a execução foi parada: nada saiu (ou nada mais sai). */
@@ -42,6 +44,7 @@ function falhaDe(resultado: ResultadoDoFinalizar): MotivoDaFalhaDoFinalizar | nu
     case 'semPermissao':
       return 'permissao';
     case 'rejeitada':
+    case 'naoEncerrada':
       return 'rejeitada';
     case 'tentativaDesconhecida':
       return 'tentativa';
@@ -72,10 +75,15 @@ export function criarFinalizador(opcoes: OpcoesDoFinalizador) {
       if (parado) return { tipo: 'parado' };
 
       if (resultado.tipo === 'finalizada') {
-        return { tipo: 'terminou', motivo: resultado.status, nota: resultado.nota };
+        return {
+          tipo: 'terminou',
+          motivo: resultado.status,
+          nota: resultado.nota,
+          doFinalizar: true,
+        };
       }
       if (resultado.tipo === 'jaEncerrada') {
-        return { tipo: 'terminou', motivo: resultado.motivo, nota: null };
+        return { tipo: 'terminou', motivo: resultado.motivo, nota: null, doFinalizar: false };
       }
       const falha = falhaDe(resultado);
       if (falha !== null) return { tipo: 'falhou', motivo: falha };

@@ -6,7 +6,8 @@ import type { MotivoDeEncerramento, NotaDaTentativa } from './resultadoDoEnvio';
 interface Propriedades {
   /** O que o servidor disse (o `status` do corpo): nunca presumido. */
   motivo: MotivoDeEncerramento | null;
-  nota: NotaDaTentativa;
+  /** null: o servidor não trouxe números válidos; a tela é NEUTRA (D267). */
+  nota: NotaDaTentativa | null;
   /** Os números (posição na prova) das questões cuja resposta não foi contada. */
   naoContadas: readonly number[];
 }
@@ -27,11 +28,21 @@ export function TelaFinal({ motivo, nota, naoContadas }: Propriedades) {
         {motivo === 'EXPIRADA' ? t.final.tituloExpirada : t.final.tituloFinalizada}
       </h1>
       {motivo === 'EXPIRADA' && <p>{t.final.fraseExpirada}</p>}
-      <p>{t.final.nota(t.numero(nota.nota))}</p>
-      <p>{t.final.total(t.numero(nota.total))}</p>
-      <p>
-        {t.final.contagem(t.numero(nota.acertos), t.numero(nota.erros), t.numero(nota.emBranco))}
-      </p>
+      {nota === null ? (
+        <p>{t.final.semNota}</p>
+      ) : (
+        <>
+          <p>{t.final.nota(t.numero(nota.nota))}</p>
+          <p>{t.final.total(t.numero(nota.total))}</p>
+          <p>
+            {t.final.contagem(
+              t.numero(nota.acertos),
+              t.numero(nota.erros),
+              t.numero(nota.emBranco),
+            )}
+          </p>
+        </>
+      )}
       {naoContadas.length > 0 && (
         <p>{t.final.naoContadas(naoContadas.length, t.lista(naoContadas))}</p>
       )}
