@@ -1634,7 +1634,7 @@ describe('API real: fila persistida em IndexedDB e retomada (fatia 5a)', () => {
       expect(rede3b.puts).toBe(0); // nada foi reenviado
       expect(recarregada.descartadasNoCarregamento()).toBe(1);
       expect(await aba3.armazenamentoDaFila.carregar(aluno3.usuario.id, t3.id, Date.now())).toEqual(
-        { pendentes: [], marcas: [] },
+        { pendentes: [], naoContadas: [], marcas: [] },
       );
       expect(lida3.respostas).toHaveLength(0);
       nota(
