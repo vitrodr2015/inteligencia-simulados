@@ -387,6 +387,7 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Critério para a fatia 8 (navegador real):** o alerta de 5 min e 1 min do contador não pode quebrar a barra superior em 360 px.
 - **A rota agora está COMPLETA para uso online em uma aba, mas continua NÃO pronta para alunos reais:** faltam a fila offline em IndexedDB e uma aba por prova (5), o resultado com gabarito e o histórico (6), PWA e CSP (7), o navegador real e os celulares (8), o texto alternativo das imagens e a decisão de LGPD/menores (D24).
 - **Marcas de revisão:** continuam só em memória; a fatia 5 as persiste junto da fila.
+- **Ajuste D267 (tela final neutra):** 200 com status FINALIZADA/EXPIRADA mas sem números válidos mostra a tela final NEUTRA ("Não conseguimos mostrar a nota agora."); 200 com status nulo, desconhecido ou EM_ANDAMENTO = tentativa NÃO encerrada: prova à mostra, aviso e "Tentar de novo".
 - **Próxima:** 5 (fila offline em IndexedDB e uma aba por prova), com PLANO antes do código, só depois da revisão da 4d.
 
 ## Pendências
