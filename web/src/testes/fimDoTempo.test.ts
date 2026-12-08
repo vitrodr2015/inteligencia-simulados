@@ -630,6 +630,86 @@ describe('sequência do 0:00 (nunca finalizar no escuro)', () => {
     expect(chamadas).toEqual(['conferir', 'travar', 'finalizar']);
   });
 
+  it('(botão) finalizarAgora deve travar, esperar os envios e finalizar UMA vez, SEM conferir o tempo', async () => {
+    const { fim, chamadas, terminou } = montar();
+
+    await fim.finalizarAgora();
+
+    expect(chamadas).toEqual(['travar', 'finalizar']); // sem 'conferir': o aluno decidiu
+    expect(fim.estado()).toMatchObject({ fase: 'terminou', origem: 'aluno' });
+    expect(terminou).toEqual(['FINALIZADA']);
+  });
+
+  it('(botão) finalizarAgora deve esperar os envios pendentes ANTES de finalizar', async () => {
+    const { fim, fila, chamadas, envios } = montar();
+    fila.registrar('q1', 'A');
+
+    const execucao = fim.finalizarAgora();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chamadas).toEqual(['put:q1', 'travar']); // o finalizar ainda espera o envio
+    envios[0]?.resolver({ questaoId: 'q1', alternativa: 'A' });
+    await execucao;
+
+    expect(chamadas).toEqual(['put:q1', 'travar', 'finalizar']);
+  });
+
+  it('(botão) finalizarAgora não deve fazer nada enquanto o 0:00 confere (a mesma máquina)', async () => {
+    const { fim, chamadas } = montar({
+      conferir: () => new Promise(() => undefined), // o 0:00 fica conferindo
+    });
+
+    void fim.iniciar();
+    void fim.finalizarAgora(); // devolve a MESMA execução do 0:00 (single-flight)
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(chamadas).toEqual(['conferir']);
+    expect(fim.estado().fase).toBe('conferindo');
+  });
+
+  it('(botão) finalizarAgora duplo deve chamar o finalizar UMA vez', async () => {
+    const { fim, chamadas } = montar();
+
+    await Promise.all([fim.finalizarAgora(), fim.finalizarAgora()]);
+
+    expect(chamadas.filter((c) => c === 'finalizar')).toHaveLength(1);
+  });
+
+  it('(botão) finalizarAgora NÃO deve enviar nada depois que a conta da aba mudou', async () => {
+    let conta: string | null = 'conta-a';
+    const finalizador = criarFinalizador({
+      contaId: 'conta-a',
+      contaAtual: () => conta,
+      enviar: () => Promise.resolve({ id: 'x', status: 'FINALIZADA' }),
+    });
+    const { fim, terminou } = montar({ finalizador });
+    conta = 'conta-b'; // outro aluno entrou neste navegador
+
+    await fim.finalizarAgora();
+
+    expect(terminou).toEqual([]);
+    expect(fim.estado().fase).not.toBe('terminou');
+  });
+
+  it('(botão) a falha do finalizar pelo botão deve virar "falhou" e o "Tentar de novo" finalizar de novo', async () => {
+    let n = 0;
+    const finalizador: Finalizador = {
+      executar: () =>
+        Promise.resolve<ResultadoFinal>(
+          ++n === 1
+            ? { tipo: 'falhou', motivo: 'rede' }
+            : { tipo: 'terminou', motivo: 'FINALIZADA', nota: null },
+        ),
+      parar: () => undefined,
+    };
+    const { fim } = montar({ finalizador });
+
+    await fim.finalizarAgora();
+    expect(fim.estado()).toMatchObject({ fase: 'falhou', motivoDaFalha: 'rede' });
+    await fim.tentarDeNovo();
+
+    expect(fim.estado().fase).toBe('terminou');
+  });
+
   it('(f) deve mostrar a falha e permitir "Tentar de novo" (finalizar de novo, e só ele)', async () => {
     let n = 0;
     const finalizador: Finalizador = {
