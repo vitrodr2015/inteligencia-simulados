@@ -162,6 +162,7 @@ Rodar de dentro de `etec/` (no PowerShell/cmd use `mvnw.cmd`):
 - Não antecipar escopo de outras tarefas.
 - Não alterar migrations antigas nem arquivos fora do escopo da tarefa.
 - Não commitar `target/` nem `HELP.md` (já no `.gitignore`).
+- **Busca de texto no repositório: SEMPRE `git grep`** (só arquivos versionados). NUNCA `grep -r`, `rg` sem restrição, `find ... -exec grep` nem varredura de pasta inteira: o `etec/config/application-local.yml` é ignorado pelo git, é do usuário e NUNCA deve ser lido nem impresso.
 - Ação irreversível (merge na `main`, deploy, mexer em infraestrutura) só com confirmação explícita do responsável; a confirmação de uma ação não vale para a próxima.
 
 ## 12. Git e CI
