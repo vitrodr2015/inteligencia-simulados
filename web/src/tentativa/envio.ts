@@ -42,7 +42,13 @@ export async function conferirTentativa(
     signal: sinal,
   });
   if (data === undefined) throw erroDaResposta(error, response);
-  return { tentativa: data, amostra: fecharAmostra(response) };
+  return {
+    tentativa: data,
+    amostra: fecharAmostra(response, {
+      tentativaId: data.id,
+      tempoRestanteSegundos: data.tempoRestanteSegundos,
+    }),
+  };
 }
 
 /** Tempo máximo de espera do finalizar (como o logout e o refresh): passado isto, vale como falha de rede e o recuo cuida do resto. */

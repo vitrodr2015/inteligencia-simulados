@@ -55,7 +55,10 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
     const valor = Date.parse(tentativa.prazoEm);
     return Number.isFinite(valor) ? valor : null;
   }, [tentativa.prazoEm]);
-  const tempo = useMemo(() => criarTempoRestante(relogio, prazoMs), [relogio, prazoMs]);
+  const tempo = useMemo(
+    () => criarTempoRestante(relogio, prazoMs, tentativa.id),
+    [relogio, prazoMs, tentativa.id],
+  );
   const restanteS = useSyncExternalStore(tempo.assinar, tempo.obter);
   const estadoDoFim = useSyncExternalStore(fim.ouvir, fim.estado);
   const [mensagemDeTempo, setMensagemDeTempo] = useState('');

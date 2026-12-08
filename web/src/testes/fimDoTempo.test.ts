@@ -516,6 +516,51 @@ describe('sequência do 0:00 (nunca finalizar no escuro)', () => {
     expect(chamadas).toEqual(['conferir', 'travar', 'finalizar']);
   });
 
+  /** Uma conferência SEM `Date`, só com o `tempoRestanteSegundos` (limite B, D262); com `data`, a amostra também leva o Date. */
+  const conferenciaComB = (
+    segundos: number,
+    data: number | null = null,
+  ): ConferenciaDoServidor => ({
+    tentativa: { status: 'EM_ANDAMENTO', prazoEm: new Date(PARADA + 600_000).toISOString() },
+    amostra: criarAmostra(0, PARADA, 0, data === null ? null : gmt(data), {
+      tentativaId: 'tentativa-1',
+      tempoRestanteSegundos: segundos,
+    }),
+  });
+
+  it('(B) deve decidir pelo tempoRestanteSegundos quando o GET vem SEM Date: 6 s ressincroniza, 5 s finaliza', async () => {
+    const seis = montar({ conferir: () => Promise.resolve(conferenciaComB(6)) });
+    await seis.fim.iniciar();
+    expect(seis.chamadas).toEqual(['conferir']); // sobram 6000 ms > 5000: ressincroniza e segue contando
+    expect(seis.fim.estado()).toMatchObject({ fase: 'contando', ajustes: 1 });
+    expect(seis.relogio.amostras()).toHaveLength(1);
+
+    const cinco = montar({ conferir: () => Promise.resolve(conferenciaComB(5)) });
+    await cinco.fim.iniciar();
+    expect(cinco.chamadas).toEqual(['conferir', 'travar', 'finalizar']); // 5000 ms: o limite não ressincroniza
+  });
+
+  it('(B) deve usar o MENOR entre o Date e o tempoRestanteSegundos na conferência', async () => {
+    // O prazo e o Date dizem ~600 s, mas o servidor informa 3 s: vale o menor e finaliza.
+    const { fim, chamadas } = montar({
+      conferir: () => Promise.resolve(conferenciaComB(3, PARADA)),
+    });
+
+    await fim.iniciar();
+
+    expect(chamadas).toEqual(['conferir', 'travar', 'finalizar']);
+  });
+
+  it('(B) deve tratar como falha (travar e finalizar) só quando não há NEM Date NEM tempoRestanteSegundos', async () => {
+    const { fim, chamadas } = montar({
+      conferir: () => Promise.resolve({ ...conferenciaComB(60), amostra: null }),
+    });
+
+    await fim.iniciar();
+
+    expect(chamadas).toEqual(['conferir', 'travar', 'finalizar']);
+  });
+
   it('(f) deve mostrar a falha e permitir "Tentar de novo" (finalizar de novo, e só ele)', async () => {
     let n = 0;
     const finalizador: Finalizador = {

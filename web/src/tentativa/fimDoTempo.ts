@@ -114,9 +114,15 @@ export function criarFimDoTempo(opcoes: OpcoesDoFim) {
         return;
       }
       // (b) ainda sobra tempo de verdade no servidor: o relógio local errou. Ressincroniza (janela só com esta amostra) e segue.
+      // Com `Date` vale o limite A; sem `Date`, o limite B (`tempoRestanteSegundos`, D262); com os dois, o menor.
       const prazoMs = Date.parse(tentativa.prazoEm);
-      if (amostra !== null && Number.isFinite(prazoMs)) {
-        const restante = restanteMinimoMs(prazoMs, [amostra], opcoes.relogio.local);
+      if (amostra !== null) {
+        const restante = restanteMinimoMs(
+          Number.isFinite(prazoMs) ? prazoMs : null,
+          [amostra],
+          opcoes.relogio.local,
+          amostra.tentativaId ?? undefined,
+        );
         if (restante !== null && restante > LIMITE_PARA_RESSINCRONIZAR_MS) {
           opcoes.relogio.reiniciarCom(amostra);
           mudar({ fase: 'contando', ajustes: estado.ajustes + 1 });
