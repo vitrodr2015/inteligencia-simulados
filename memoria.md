@@ -308,7 +308,7 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 
 ### Sprint 4, fatia 0 (backend antes do front), branch `chore/api-pre-front`
 
-- **Respostas aprovadas Q1 a Q22** em `etec/docs/sprint4-respostas-aprovadas.md` (monorepo `web/`, tokens, cliente gerado, PWA, fila offline, `Date` no CORS etc.); decisões do backend **D221 a D225**; a janela do refresh (Q5) usou **D226 a D233** (seção abaixo) a fatia 1 do front (esqueleto do `web/`) usou **D234 a D238**, a fatia 2 (autenticação) usou **D239 a D244**, a fatia 3 usou **D245 a D249**, a fatia 4a usou **D250 a D252**, a fatia 4b usou **D253 a D257** e a próxima é a D258. Q18 (Android e iPhone) pendente do usuário.
+- **Respostas aprovadas Q1 a Q22** em `etec/docs/sprint4-respostas-aprovadas.md` (monorepo `web/`, tokens, cliente gerado, PWA, fila offline, `Date` no CORS etc.); decisões do backend **D221 a D225**; a janela do refresh (Q5) usou **D226 a D233** (seção abaixo) a fatia 1 do front (esqueleto do `web/`) usou **D234 a D238**, a fatia 2 (autenticação) usou **D239 a D244**, a fatia 3 usou **D245 a D249**, a fatia 4a usou **D250 a D252**, a fatia 4b usou **D253 a D257**, a fatia 4c usou **D258 a D261** e a próxima é a D262. Q18 (Android e iPhone) pendente do usuário.
 - **OpenAPI com `required` correto (D223):** toda propriedade de esquema de RESPOSTA é required (a API devolve todo campo, inclusive `null`, D73), o null é declarado por campo com `@Schema(nullable = true)`, e `ErrorResponse.campos`/`detalhes` são os únicos opcionais. Quem manda é o JSON real: `OpenApiRespostasReaisIntegracaoTest` percorre os fluxos com HTTP real e confronta cada resposta com o esquema gerado (chave sempre presente está em required, required sempre presente, sem chave fora do esquema, null só onde o tipo aceita, todo anulável foi visto nulo, todo esquema alcançável foi amostrado). **Regra: DTO de saída novo ou campo novo exige amostra no teste.**
 - **Erros no OpenAPI (D224):** 401 e 403 em toda rota autenticada, 429 só nas cinco rotas com limite, 503 `RECURSO_OCUPADO` com `Retry-After` em toda rota com banco (menos `GET /termos/vigente`), todos com o `ErrorResponse`. **21 asserções do `SwaggerLigadoTest` que diziam que 401/403 NÃO estavam documentados foram invertidas** (decisão do responsável: a Sprint 2 só documentava o que o código da rota devolvia); o teste confere também que todo status que a API devolveu nos fluxos está documentado.
 - **`Date` no CORS (D221):** `Location, Retry-After, Date`. Conferido na aplicação real: preflight e resposta normal trazem a lista, e o `Date` vem na resposta.
@@ -368,6 +368,17 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Ainda NÃO entra (a rota não está pronta para alunos reais):** cronômetro e fim do tempo (4c), finalizar (4d), fila em IndexedDB e uma aba por prova (5). A guarda estática ganhou `eval` e `new Function`, e o caminho `/resultado` (agora sem pegar nomes como `resultadoDoEnvio`).
 - **Ferramenta:** busca de texto SÓ com `git grep` (o `etec/config/application-local.yml` é do usuário e nunca é lido); regra no CLAUDE.md.
 - **Próxima:** 4c (cronômetro e fim do tempo), só depois da revisão da 4b.
+
+### Sprint 4, fatia 4c (relógio, contador e fim do tempo), branch `feat/web-prova-relogio`
+
+- **O que é:** o módulo do relógio (`web/src/relogio/`: amostras pelo middleware, limite inferior, janela de 5, MENOR estimativa), o contador (`role="timer"` sem `aria-live`, só na barra superior), os anúncios de tempo (região separada da de pendências, rearme depois de ressincronizar), a sequência do 0:00 (`fimDoTempo.ts`, single-flight) e `finalizarTentativa` (`finalizar.ts`). D258 a D261. A D249 ganhou "uma semente por banco" e a prova curta.
+- **Regra do 0:00:** nunca finalizar no escuro: GET de conferência (2 s); restante mínimo acima de 5000 ms ressincroniza e segue contando; até 5000 ms trava, envia os pendentes (até 3 s) e finaliza; GET que falha ou estoura vai direto a travar e finalizar. `fila.travar()` só depois da conferência.
+- **O servidor (API real):** expira a tentativa no PRIMEIRO toque depois do prazo mais a tolerância: PUT dá 409 `TENTATIVA_ENCERRADA` (motivo EXPIRADA), o finalizar dá 200 EXPIRADA (sem 409) e o GET mostra EXPIRADA.
+- **Ainda NÃO está pronta para alunos reais:** falta o botão de finalizar e a tela final com nota (4d), a fila em IndexedDB e uma aba por prova (5).
+- **Costura da 4d (um só lugar):** hoje o fim do tempo mostra um aviso simples ("O tempo acabou", com o link para a lista) no `Prova.tsx` (fase `terminou` da sequência) e a TelaDaProva faz `fila.encerrar(motivo)` em `aoTerminar`. A 4d troca esse aviso pela tela final (nota e total) e reaproveita `finalizarTentativa` no botão "Finalizar".
+- **Nota para a 4d:** antes de finalizar (pelo botão), a tela RELÊ o GET e compara com o que mostra; se o servidor tiver algo diferente (uma resposta que a tela não tem, ou o contrário), avisa antes de finalizar.
+- **Marcas de revisão:** só em memória (somem ao recarregar); a fatia 5 as persiste em IndexedDB junto da fila (migração v2).
+- **Próxima:** 4d (finalizar e tela final), só depois da revisão da 4c.
 
 ## Pendências
 

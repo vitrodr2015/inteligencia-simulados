@@ -48,7 +48,7 @@ Sem navegador, com o mesmo cliente e os mesmos módulos de sessão (IndexedDB de
 VITE_API_BASE_URL=http://localhost:8099 npm run api:real
 ```
 
-Cria um usuário FICTÍCIO aleatório a cada execução e não imprime token. Os passos das fatias 3 e 4b (lista, início, 409, troca de conta) precisam da semente de `e2e/seed.ts`, criada pela própria API com o administrador do banco descartável: suba a API com `ADMIN_EMAIL` e `ADMIN_SENHA` (valores aleatórios só no ambiente, nunca no repositório) e passe as mesmas duas variáveis a `npm run api:real`. A semente é 100% FICTÍCIA (nunca conteúdo real de prova: o repositório é público) e também roda sozinha: `node e2e/seed.ts`. O que só um navegador prova (CORS, Web Locks e BroadcastChannel entre abas, IndexedDB real) fica para a fatia 8 (Playwright).
+Cria um usuário FICTÍCIO aleatório a cada execução e não imprime token. Os passos das fatias 3, 4b e 4c (a 4c espera ~65 s por causa da prova curta da semente, 1 minuto) (lista, início, 409, troca de conta) precisam da semente de `e2e/seed.ts`, criada pela própria API com o administrador do banco descartável: suba a API com `ADMIN_EMAIL` e `ADMIN_SENHA` (valores aleatórios só no ambiente, nunca no repositório) e passe as mesmas duas variáveis a `npm run api:real`. A semente é 100% FICTÍCIA (nunca conteúdo real de prova: o repositório é público) e também roda sozinha: `node e2e/seed.ts`. O que só um navegador prova (CORS, Web Locks e BroadcastChannel entre abas, IndexedDB real) fica para a fatia 8 (Playwright).
 
 ## Texto e componentes de questão (fatia 4a)
 
@@ -60,7 +60,8 @@ Cria um usuário FICTÍCIO aleatório a cada execução e não imprime token. Os
 
 - `/tentativas/:id` (`src/tentativa/TelaDaProva.tsx`, `Prova.tsx`, `MapaDeQuestoes.tsx`): abre com a tentativa do cache e sempre reconsulta o GET para restaurar as respostas do servidor; uma questão por tela, mapa em divulgação nativa, foco no título ao trocar (D253, D256).
 - **Responder só pela camada de envio** (D254): `FilaDeRespostas` (interface), `filaEmMemoria.ts` (implementação, com reenvio 1/2/4/8/15 s e Retry-After), `resultadoDoEnvio.ts` (o único lugar que lê status e codigo) e `envio.ts` (o PUT, só com a alternativa). A fatia 5 troca a fila por IndexedDB sem mexer na tela.
-- Sem cronômetro nem finalizar ainda (4c e 4d): **a rota não está pronta para alunos reais**.
+- **Relógio e fim do tempo (fatia 4c):** `src/relogio/` (o modelo do relógio, o formato `m:ss`, os anúncios e o armazenamento do tempo restante), `src/tentativa/fimDoTempo.ts` (a sequência do 0:00, que NUNCA finaliza no escuro: confere com o servidor antes) e `finalizar.ts` (o finalizar com recuo, que a 4d reaproveita no botão). Constantes nomeadas: 5000 ms (limite para ressincronizar), 2000 ms (o GET do 0:00) e 3000 ms (a espera dos envios). D258 a D261.
+- Ainda sem o botão de finalizar e a tela final com nota (4d), a fila offline e uma aba por prova (5): **a rota não está pronta para alunos reais**.
 
 ## Tipos da API
 
