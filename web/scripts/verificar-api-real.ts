@@ -8,6 +8,7 @@
 //
 // O que NÃO dá para provar aqui, sem navegador, fica para a fatia 8 (Playwright): o CORS do navegador, os Web Locks entre abas
 // de verdade, o IndexedDB real e o BroadcastChannel entre abas de verdade.
+import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
 import { baseUrlConfigurada, buscarTermosVigentes, criarCliente } from '../src/api/cliente';
 import { GABARITO_DA_SEMENTE, semear, type Semente } from '../e2e/seed';
@@ -21,7 +22,10 @@ import { criarFinalizador } from '../src/tentativa/finalizar';
 import type { FilaDeRespostas } from '../src/tentativa/FilaDeRespostas';
 import { criarFilaEmMemoria } from '../src/tentativa/filaEmMemoria';
 import { resultadoDoEnvio } from '../src/tentativa/resultadoDoEnvio';
-import { criarArmazenamento } from '../src/sessao/armazenamento';
+import { criarArmazenamentoDaFila } from '../src/fila/armazenamentoDaFila';
+import { criarFilaPersistente } from '../src/fila/filaPersistente';
+import { TEMPOS_PADRAO } from '../src/fila/persistenciaDaFila';
+import { abrirBanco, criarArmazenamento } from '../src/sessao/armazenamento';
 import { criarBloqueio } from '../src/sessao/bloqueio';
 import { criarCanal } from '../src/sessao/canal';
 import { criarGerente } from '../src/sessao/gerente';
@@ -1469,4 +1473,228 @@ describe('API real: finalizar pelo botão, conferência, tela final e relógio B
       gravador.parar();
     }
   }, 200_000);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fatia 5a: a fila PERSISTIDA em IndexedDB (fake-indexeddb) com os módulos REAIS contra a API real: recarregar com rede cortada,
+// coalescência e idempotência, tentativa encerrada e o conteúdo dos objetos do banco.
+// ---------------------------------------------------------------------------------------------------------------------
+
+function novaAbaDaFila(nomeDoBanco: string) {
+  const api = criarCliente(BASE);
+  const banco = abrirBanco(nomeDoBanco);
+  const armazenamento = criarArmazenamento(nomeDoBanco, banco);
+  const armazenamentoDaFila = criarArmazenamentoDaFila(banco);
+  const gerente = criarGerente({
+    api,
+    armazenamento,
+    armazenamentoDaFila,
+    bloqueio: criarBloqueio(undefined),
+    canal: criarCanal(`canal-real-${nomeDoBanco}`),
+  });
+  api.use(gerente.middleware);
+  return { api, banco, armazenamento, armazenamentoDaFila, gerente, nomeDoBanco };
+}
+
+/** Uma "página" da prova: a fila persistente real, com a rede que o roteiro corta e religa. */
+function abrirPaginaDaFila(
+  aba: ReturnType<typeof novaAbaDaFila>,
+  contaId: string,
+  tentativaId: string,
+  prazoMs: number,
+  rede: { cortada: boolean; puts: number },
+) {
+  return criarFilaPersistente({
+    contaId,
+    tentativaId,
+    contaAtual: aba.gerente.contaAtual,
+    enviar: (questaoId, alternativa) => {
+      rede.puts += 1;
+      if (rede.cortada) return Promise.reject(new TypeError('fetch failed'));
+      return enviarResposta(aba.api, tentativaId, questaoId, alternativa);
+    },
+    armazenamento: aba.armazenamentoDaFila,
+    prazoEm: () => prazoMs,
+    agora: Date.now,
+    tempos: TEMPOS_PADRAO,
+  });
+}
+
+describe('API real: fila persistida em IndexedDB e retomada (fatia 5a)', () => {
+  it('R1 a R4. recarregar com a rede cortada, coalescência, idempotência, tentativa encerrada e conteúdo do banco', async () => {
+    const gravador = gravarTrafego();
+    try {
+      const semente = await obterSemente();
+
+      // ---- prepara o R3 já: uma tentativa da prova curta (1 min) com uma resposta que ficou só no disco (rede cortada)
+      const aba3 = novaAbaDaFila('banco-5a-3');
+      const aluno3 = await novoAluno(aba3);
+      const t3 = await iniciarTentativa(aba3.api, semente.provaCurtaId);
+      const ids3 = [...t3.questoes].sort((a, b) => a.ordem - b.ordem).map((q) => q.questaoId);
+      const prazo3 = Date.parse(t3.prazoEm);
+      const rede3 = { cortada: true, puts: 0 };
+      const pagina3 = abrirPaginaDaFila(aba3, aluno3.usuario.id, t3.id, prazo3, rede3);
+      await pagina3.carregarDoDisco();
+      pagina3.registrar(ids3[0] as string, 'B');
+      pagina3.gravarMarcas([ids3[1] as string]);
+      await dormir(250); // o lote de 50 ms e o envio (que a rede cortada recusa)
+      pagina3.gravarJa();
+      await dormir(100);
+      pagina3.descarregar(); // "recarregou": a memória se perde
+
+      // ---- R1: rede cortada; várias escolhas; recarregar; religar
+      const aba1 = novaAbaDaFila('banco-5a-1');
+      const aluno1 = await novoAluno(aba1);
+      const t1 = await iniciarTentativa(aba1.api, semente.provaId);
+      const ids1 = [...t1.questoes].sort((a, b) => a.ordem - b.ordem).map((q) => q.questaoId);
+      const prazo1 = Date.parse(t1.prazoEm);
+      const rede1 = { cortada: true, puts: 0 };
+      const primeira = abrirPaginaDaFila(aba1, aluno1.usuario.id, t1.id, prazo1, rede1);
+      await primeira.carregarDoDisco();
+      for (const [indice, letra] of [
+        [0, 'A'],
+        [0, 'B'],
+        [1, 'C'],
+        [2, null],
+        [0, 'D'], // várias escolhas na MESMA questão: uma entrada só, a última
+      ] as const) {
+        primeira.registrar(ids1[indice] as string, letra);
+        await dormir(20);
+      }
+      await dormir(300);
+      const noDisco = (
+        await aba1.armazenamentoDaFila.carregar(aluno1.usuario.id, t1.id, Date.now())
+      ).pendentes;
+      expect(noDisco.map((r) => [r.questaoId, r.alternativa]).sort()).toEqual(
+        [
+          [ids1[0], 'D'],
+          [ids1[1], 'C'],
+          [ids1[2], null],
+        ].sort(),
+      ); // R2 (coalescência): UMA entrada por questão, a última escolha
+      primeira.gravarJa();
+      await dormir(100);
+      primeira.descarregar(); // RECARREGAR: a memória se perde, o disco fica
+
+      const rede1b = { cortada: true, puts: 0 };
+      const segunda = abrirPaginaDaFila(aba1, aluno1.usuario.id, t1.id, prazo1, rede1b);
+      await segunda.carregarDoDisco(); // ANTES do GET
+      expect(segunda.estadoDe(ids1[0] as string)).toMatchObject({
+        estado: 'pendente',
+        escolha: 'D',
+      });
+      const doServidor = await buscarTentativa(aba1.api, t1.id); // o GET: o servidor não tem nada (a rede estava cortada)
+      expect(doServidor.respostas).toHaveLength(0);
+      segunda.restaurar(
+        doServidor.respostas.map(({ questaoId, alternativa }) => ({ questaoId, alternativa })),
+      );
+      rede1b.cortada = false; // a rede volta
+      segunda.retomar();
+      for (const id of ids1.slice(0, 3)) await aguardarEstado(segunda, id, 'salva');
+      const salvas = await buscarTentativa(aba1.api, t1.id);
+      const porQuestao = new Map(salvas.respostas.map((r) => [r.questaoId, r.alternativa]));
+      expect(porQuestao.get(ids1[0] as string)).toBe('D'); // exatamente a ÚLTIMA escolha de cada questão
+      expect(porQuestao.get(ids1[1] as string)).toBe('C');
+      expect(porQuestao.get(ids1[2] as string)).toBeNull();
+      expect(salvas.respostas).toHaveLength(3);
+      expect(rede1b.puts).toBe(3); // um PUT por questão: a coalescência valeu também no envio
+      await dormir(200);
+      expect(
+        (await aba1.armazenamentoDaFila.carregar(aluno1.usuario.id, t1.id, Date.now())).pendentes,
+      ).toEqual([]);
+      nota(
+        `R1: rede cortada, 5 escolhas em 3 questões, "recarregou" e religou: o servidor tem exatamente a última escolha de cada uma (D, C, em branco) e o disco ficou vazio; R2 (coalescência): 1 entrada por questão no disco e ${rede1b.puts} PUT no envio`,
+      );
+
+      // ---- R2: idempotência: reenviar uma resposta já confirmada não muda nada
+      await enviarResposta(aba1.api, t1.id, ids1[0] as string, 'D');
+      const aposReenvio = await buscarTentativa(aba1.api, t1.id);
+      expect(aposReenvio.respostas).toHaveLength(3);
+      expect(aposReenvio.respostas.find((r) => r.questaoId === ids1[0])?.alternativa).toBe('D');
+      nota(
+        'R2: o PUT repetido de uma resposta já confirmada devolveu 200 e o servidor continua com as mesmas 3 respostas (idempotente)',
+      );
+
+      // ---- R3: espera o prazo da prova curta passar (+ a tolerância); "recarrega"; o GET mostra EXPIRADA
+      await dormirAte(prazo3 + 3500);
+      const rede3b = { cortada: false, puts: 0 };
+      const recarregada = abrirPaginaDaFila(aba3, aluno3.usuario.id, t3.id, prazo3, rede3b);
+      await recarregada.carregarDoDisco();
+      expect(recarregada.carregadasDoDisco()).toBe(1); // a resposta B ainda está no disco (validade = prazo + 10 min)
+      const lida3 = await buscarTentativa(aba3.api, t3.id);
+      expect(lida3.status).toBe('EXPIRADA'); // o próprio GET expira a tentativa (primeiro toque depois do prazo)
+      await recarregada.descartarEncerrada();
+      recarregada.restaurar(
+        lida3.respostas.map(({ questaoId, alternativa }) => ({ questaoId, alternativa })),
+      );
+      recarregada.encerrar('EXPIRADA');
+      recarregada.retomar();
+      await dormir(300);
+      expect(rede3b.puts).toBe(0); // nada foi reenviado
+      expect(recarregada.descartadasNoCarregamento()).toBe(1);
+      expect(await aba3.armazenamentoDaFila.carregar(aluno3.usuario.id, t3.id, Date.now())).toEqual(
+        { pendentes: [], marcas: [] },
+      );
+      expect(lida3.respostas).toHaveLength(0);
+      nota(
+        'R3: tentativa da prova curta expirada: ao carregar, o GET mostrou EXPIRADA; a fila e as marcas dela foram descartadas do disco, 0 PUT reenviado, 1 resposta descartada contada para a 5c',
+      );
+
+      // ---- R4: o conteúdo do banco e os corpos
+      const cru = await openDB('banco-5a-1');
+      const marcasDoBanco = await cru.getAll('marcas');
+      await aba1.armazenamentoDaFila.gravarLote([
+        {
+          tipo: 'gravarMarcas',
+          registro: {
+            contaId: aluno1.usuario.id,
+            tentativaId: t1.id,
+            questaoIds: [ids1[0] as string],
+            atualizadoEm: Date.now(),
+            validaAte: prazo1 + 600_000,
+          },
+        },
+        {
+          tipo: 'gravar',
+          registro: {
+            contaId: aluno1.usuario.id,
+            tentativaId: t1.id,
+            questaoId: ids1[3] as string,
+            alternativa: 'E',
+            sequencia: 1,
+            estado: 'pendente',
+            atualizadoEm: Date.now(),
+            validaAte: prazo1 + 600_000,
+          },
+        },
+      ]);
+      const conteudo = JSON.stringify({
+        fila: await cru.getAll('fila'),
+        marcas: await cru.getAll('marcas'),
+        chaves: [...(await cru.getAllKeys('fila')), ...(await cru.getAllKeys('marcas'))],
+      });
+      cru.close();
+      expect(marcasDoBanco).toEqual([]); // R4: uma marca nunca é resposta
+      expect(conteudo).not.toMatch(
+        /token|bearer|@|senha|nome|gabarito|explicacao|correta|tempoGastoMs/i,
+      );
+      expect(conteudo).not.toContain(aluno1.email);
+      const puts = gravador.trafego.filter((x) => x.metodo === 'PUT');
+      expect(puts.length).toBeGreaterThanOrEqual(4);
+      for (const x of puts)
+        expect(Object.keys(JSON.parse(x.corpoEnviado) as object)).toEqual(['alternativa']);
+      expect(JSON.stringify(gravador.trafego.map((x) => x.corpoEnviado))).not.toMatch(
+        /tempoGastoMs/i,
+      );
+      for (const x of gravador.trafego)
+        expect(x.corpoRecebido, `${x.metodo} ${x.caminho}`).not.toMatch(
+          /gabarito|explicacao|correta/i,
+        );
+      nota(
+        `R4: ${puts.length} PUT só com "alternativa" (nenhum tempoGastoMs); os objetos fila e marcas só têm ids públicos, letras, sequência e carimbos (sem token, e-mail, nome nem gabarito); nenhuma resposta das rotas de tentativa traz gabarito/explicação/"correta"`,
+      );
+    } finally {
+      gravador.parar();
+    }
+  }, 180_000);
 });
