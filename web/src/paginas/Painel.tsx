@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
+import { sairDaConta } from '../fila/sairDaConta';
 import { ListaDeProvas } from '../provas/ListaDeProvas';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
@@ -20,33 +21,18 @@ export function Painel() {
     if (pergunta !== null) perguntaRef.current?.focus();
   }, [pergunta]);
 
-  /** Apaga a fila da conta (se der) e só então desloga: o logout nunca é bloqueado por falha do disco. */
-  async function limparESair() {
-    await apagarFilaDaConta();
-    await sair(); // o ouvinte do gerente leva ao login
-  }
-
-  async function aoSair() {
+  /** A decisão do logout (D274) é de `sairDaConta`: com pendentes e sem confirmação só PERGUNTA; senão apaga a fila e desloga. */
+  async function tentarSair(confirmou: boolean) {
     if (saindo) return;
     setSaindo(true);
     try {
-      // Respostas não enviadas se perdem ao sair: pergunta ANTES, em linha. Sem pendentes (ou se não deu para ler o disco) sai direto.
-      const pendentes = await pendentesDaConta();
-      if (pendentes !== null && pendentes > 0) {
-        setPergunta(pendentes);
-        return;
-      }
-      await limparESair();
-    } finally {
-      setSaindo(false);
-    }
-  }
-
-  async function sairEPerder() {
-    if (saindo) return;
-    setSaindo(true);
-    try {
-      await limparESair();
+      const resultado = await sairDaConta({
+        contarPendentes: pendentesDaConta,
+        apagarFila: apagarFilaDaConta,
+        sair, // o ouvinte do gerente leva ao login
+        confirmou,
+      });
+      if (resultado.tipo === 'perguntar') setPergunta(resultado.pendentes);
     } finally {
       setSaindo(false);
     }
@@ -57,7 +43,7 @@ export function Painel() {
       <h1>{textos.painel.titulo(nome)}</h1>
       {ehAluno ? <ListaDeProvas /> : <p role="status">{textos.painel.soAlunos}</p>}
       {pergunta === null ? (
-        <button type="button" onClick={() => void aoSair()} disabled={saindo}>
+        <button type="button" onClick={() => void tentarSair(false)} disabled={saindo}>
           {saindo ? textos.painel.saindo : textos.painel.sair}
         </button>
       ) : (
@@ -68,7 +54,7 @@ export function Painel() {
           <button type="button" onClick={() => setPergunta(null)} disabled={saindo}>
             {textos.painel.sairComPendentes.voltar}
           </button>{' '}
-          <button type="button" onClick={() => void sairEPerder()} disabled={saindo}>
+          <button type="button" onClick={() => void tentarSair(true)} disabled={saindo}>
             {saindo ? textos.painel.saindo : textos.painel.sairComPendentes.sairEPerder}
           </button>
         </section>
