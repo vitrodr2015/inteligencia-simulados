@@ -94,7 +94,7 @@ describe(`propriedade da posse da prova (semente ${SEMENTE}, ${CENARIOS} cenári
       async function conferir(depoisDe: string) {
         await girar();
         passos++;
-        const nomes = new Set([...ordem.keys(), ...locks.donos()]);
+        const nomes = new Set([...ordem.keys(), ...locks.donos(), ...locks.naFila()]);
         for (const nome of nomes) {
           const doNome = abas.filter((a) => nomeDe(a) === nome && a.disputando);
           const donas = doNome.filter((a) => a.posse.estado() === 'dona');
@@ -133,6 +133,17 @@ describe(`propriedade da posse da prova (semente ${SEMENTE}, ${CENARIOS} cenári
                 });
               }
             }
+          }
+          // (c) NENHUM pedido esquecido na fila: os pedidos pendentes são exatamente os das abas que esperam (quem saiu cancelou o seu)
+          const pedidosNaFila = locks.naFila().filter((n) => n === nome).length;
+          const abasEsperando = doNome.filter((a) => a.posse.estado() === 'outra').length;
+          if (pedidosNaFila !== abasEsperando) {
+            registrar('c: pedido esquecido na fila (ou aba esperando sem pedido)', {
+              nome,
+              depoisDe,
+              pedidosNaFila,
+              abasEsperando,
+            });
           }
           // (d) quem está sozinha no seu lock (conta ou tentativa diferente) nunca espera
           if (doNome.length === 1 && doNome[0]?.posse.estado() !== 'dona') {
