@@ -406,7 +406,15 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Sem Web Locks:** a prova funciona sem proteção e SEM aviso para o aluno (só documentado). Não há fallback por canal nem botão para roubar o lock.
 - **Fila persistente:** guarda em memória os NÚMEROS das questões descartadas de uma tentativa encerrada (para a 5c).
 - **Critério para a fatia 8 (navegador real):** Web Locks entre abas e janelas reais, **aba dona congelada ou descartada pelo navegador segurando o lock** (risco aceito até lá), bfcache, foco e leitor de tela de verdade.
-- **O que falta:** 5c (reenvio por `online`/`visibilitychange`, `naoContada` persistido, limpeza ao sair da tela final, logout com pergunta, troca de conta apaga a anterior, aviso "N respostas não foram enviadas a tempo"). A rota continua NÃO pronta para alunos reais (5c, 6, 7, 8, texto alternativo das imagens e LGPD/menores).
+- **O que faltava:** a 5c (feita abaixo).
+
+### Sprint 4, fatia 5c (o resto da fila offline), branch `feat/web-fila-offline-final`
+
+- **O que é:** reenvio por `online` e `visibilitychange` (uma rodada por evento, intervalo mínimo de 1 s; `offline` só informa); `naoContada` gravado no disco ao encerrar e apagado ao SAIR de verdade da tela final (`useAoSairDeVerdade`: nunca na montagem, por causa do StrictMode) ou por validade; aviso "N respostas não foram enviadas a tempo e não foram contadas (questões ...)" ao reabrir uma encerrada; logout que pergunta (`sairDaConta`); outra conta que entra apaga a fila de todas as outras antes de qualquer leitura; limpeza da abertura do app. D272 a D274 e o fechamento da D275.
+- **Regras:** a perda de sessão por expiração NUNCA apaga; só a aba dona apaga o de uma tentativa; validade e conta diferente são globais; a segunda aba nunca apaga. O GET relido depois de a própria fila encerrar não apaga o que ela gravou (só o que veio do disco).
+- **5b ajustada:** foco no h1 enquanto carrega e, depois, UMA vez no título da questão; título "Prova aberta em outra aba"; o aviso de assumir some se a tentativa já terminou.
+- **A fila offline está COMPLETA.** A rota continua NÃO pronta para alunos reais: faltam o resultado com gabarito e o histórico (6), PWA e CSP (7), o navegador real e os celulares (8), o texto alternativo das imagens e LGPD/menores.
+- **Critério para a fatia 8 (navegador real):** aba dona congelada ou descartada pelo navegador, `online`/`offline` reais (e o `navigator.onLine` que mente), `pagehide` real, IndexedDB real e cota, bfcache, **o StrictMode e a limpeza ao sair da tela final no navegador real (sem StrictMode em produção)**, foco e leitor de tela de verdade.
 
 ## Pendências
 

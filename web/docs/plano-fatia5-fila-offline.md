@@ -1,6 +1,6 @@
 # Plano da fatia 5: fila de respostas em IndexedDB, uma aba por prova e retomada
 
-Estado: **APROVADO** (as 12 respostas estão na tabela abaixo; onde o texto das seções 1 a 11 diverge delas, vale a tabela e a divisão ajustada). A **5a está implementada** e a **5b está implementada** (D270); a 5c segue como PLANO.
+Estado: **APROVADO** (as 12 respostas estão na tabela abaixo; onde o texto das seções 1 a 11 diverge delas, vale a tabela e a divisão ajustada). A **5a**, a **5b** (D270) e a **5c** (D272 a D274, fechando a D275) estão implementadas: **a fatia 5 (fila offline) está COMPLETA**.
 
 ### Respostas às 12 perguntas (aplicadas)
 
@@ -29,7 +29,15 @@ Estado: **APROVADO** (as 12 respostas estão na tabela abaixo; onde o texto das 
   - **SEM `navigator.locks` a prova funciona sem proteção e SEM aviso para o aluno** (só documentado). Não há fallback por canal nem por batimento, nem botão para roubar o lock. A segurança dura continua sendo o servidor (PUT idempotente, última escolha vence).
   - **Aba dona congelada pelo navegador segurando o lock:** risco aceito até a fatia 8 (não há liberação por tempo oculto).
   - Em memória, a fila persistente também guarda os NÚMEROS das questões descartadas de uma tentativa encerrada (`numerosDescartados()`), para a mensagem da 5c.
-- **5c:** reenvio por `online`/`visibilitychange`, `naoContada` persistido, limpeza ao sair da tela final, logout com pergunta, troca de conta apaga a anterior, aviso "N respostas não foram enviadas a tempo".
+- **5c (feita, D272 a D274 e o fechamento da D275):** reenvio por `online`/`visibilitychange`, `naoContada` persistido, limpeza ao sair da tela final, logout com pergunta, troca de conta apaga a anterior, aviso "N respostas não foram enviadas a tempo". Decisões da 5c, que mandam sobre o texto das seções 5 a 8:
+  - **Reenvio (D272):** uma rodada de `tentarAgora()` por evento `online` e por `visibilitychange` visível, com intervalo mínimo de 1 s (rajada não vira laço); `offline` só informa (adianta o aviso "Sem conexão") e não para nada, porque `navigator.onLine` é só uma dica; nenhuma rodada antes do `retomar` nem com a fila encerrada ou descartada; conta conferida em cada envio.
+  - **`naoContada` persistido (D273):** ao encerrar, o que não está confirmado vira `naoContada` também no disco; registros e marcas da tentativa são apagados ao SAIR de verdade da tela final (o link ou a saída da rota; nunca ao montá-la, por causa do StrictMode) ou por validade. Só o que veio do disco é descartado quando o GET mostra "encerrada": o GET relido depois de a própria fila encerrar não apaga o que ela gravou.
+  - **Mensagem (D273):** ao reabrir uma tentativa encerrada com respostas não enviadas no disco, o aviso "Esta tentativa já terminou" diz uma vez "N respostas não foram enviadas a tempo e não foram contadas (questões 2, 5 e 7)." (N = 0: nada).
+  - **Logout (D274):** com respostas `pendente` (de todas as tentativas da conta) pergunta em linha ("Você tem N respostas ainda não enviadas. Se sair agora, elas serão perdidas.", com "Voltar" e "Sair e perder"); sem pendentes desloga sem perguntar; falha de leitura não bloqueia; o lote em memória é gravado antes de contar; `encerrada` de outra aba não pergunta. A decisão mora em `sairDaConta`.
+  - **Outra conta (D274):** quem executa `entrar()`, depois do GET /me, apaga a fila de TODAS as outras contas antes de qualquer leitura da nova conta; a perda de sessão por expiração NÃO apaga.
+  - **Quem apaga (D274):** limpezas automáticas de uma tentativa só pela aba dona; validade e conta diferente são globais; ações explícitas e a entrada de outra conta apagam de qualquer aba; a segunda aba nunca apaga.
+  - **Abertura do app (D275):** uma vez por carga de página: apaga o vencido; com sessão, também o de conta diferente; sem sessão, só o vencido.
+  - **Dúvidas da 5b aplicadas:** o foco vai para o h1 enquanto carrega e, depois, UMA vez para o título da questão; a tela da segunda aba tem o título "Prova aberta em outra aba"; o aviso "Esta aba assumiu a prova" some quando a tentativa já terminou; o `aoEncerrar` do hook fica; aba dona congelada: espera o teste real (fatia 8).
 
 ### Acréscimos (riscos e limites registrados na 5a)
 
