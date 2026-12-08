@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { Link } from 'react-router';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { Alternativas } from '../questao/Alternativas';
 import { Enunciado } from '../questao/Enunciado';
@@ -13,6 +14,7 @@ import { criarTempoRestante } from '../relogio/tempoRestante';
 import { estaRespondida, textoDoEstado } from './estados';
 import type { FimDoTempo } from './fimDoTempo';
 import type { FilaDeRespostas } from './FilaDeRespostas';
+import { ConfirmarFinalizacao } from './ConfirmarFinalizacao';
 import { MapaDeQuestoes } from './MapaDeQuestoes';
 import estilos from './Prova.module.css';
 
@@ -46,6 +48,9 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
   const [indice, setIndice] = useState(0);
   const [marcadas, setMarcadas] = useState<ReadonlySet<string>>(() => new Set());
   const [mapaAberto, setMapaAberto] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const origemDaConfirmacao = useRef<HTMLButtonElement | null>(null);
+  const devolverFoco = useRef(false);
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const focoPendente = useRef(false);
   const imagens = useImagensDaProva(questoes.map((questao) => questao.imagemUrl));
@@ -100,6 +105,13 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
     tituloRef.current?.scrollIntoView?.({ block: 'start' });
   }, [posicao]);
 
+  // "Voltar à prova" devolve o foco ao botão que abriu a confirmação.
+  useEffect(() => {
+    if (confirmando || !devolverFoco.current) return;
+    devolverFoco.current = false;
+    origemDaConfirmacao.current?.focus();
+  }, [confirmando]);
+
   // Sair da página com resposta ainda não enviada pede confirmação; sem pendência, não (Q19).
   useEffect(() => {
     if (!temPendencia) return;
@@ -141,11 +153,25 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
   );
   const travada = encerramento !== null || fila.travada();
   const fase = estadoDoFim.fase;
+  // A confirmação só existe enquanto a prova conta: o 0:00 (conferindo, enviando, terminou) a fecha sozinho.
+  if (confirmando && fase !== 'contando') setConfirmando(false);
+  const confirmacaoAberta = confirmando && fase === 'contando';
+  const podeFinalizar = fase === 'contando' && encerramento === null;
+  const abrirConfirmacao = (evento: MouseEvent<HTMLButtonElement>) => {
+    origemDaConfirmacao.current = evento.currentTarget;
+    setConfirmando(true);
+  };
+  const fecharConfirmacao = (devolver: boolean) => {
+    devolverFoco.current = devolver;
+    setConfirmando(false);
+  };
   const textoDaFase =
     fase === 'conferindo'
       ? textos.tentativa.fim.conferindo
       : fase === 'enviando'
-        ? textos.tentativa.fim.enviando
+        ? estadoDoFim.origem === 'aluno'
+          ? textos.tentativa.fim.enviandoDoAluno
+          : textos.tentativa.fim.enviando
         : fase === 'contando'
           ? mensagemDeTempo
           : ''; // terminou ou falhou: o alerta próprio fala; nunca sobra um "Restam 30 segundos" velho
@@ -196,9 +222,14 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
         {semConexao > 0 ? textos.tentativa.semConexao(semConexao) : ''}
       </p>
       {fase === 'terminou' && (
-        <p role="alert" className={estilos.aviso}>
-          {textos.tentativa.fim.terminou}
-        </p>
+        <div role="alert" className={estilos.aviso}>
+          <p>
+            {estadoDoFim.origem === 'aluno'
+              ? textos.tentativa.fim.terminouDoAluno
+              : textos.tentativa.fim.terminou}
+          </p>
+          <Link to="/">{textos.tentativa.voltar}</Link>
+        </div>
       )}
       {fase === 'falhou' && (
         <div role="alert" className={estilos.aviso}>
@@ -219,6 +250,9 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
                 {textos.tentativa.fim.tentarDeNovo}
               </button>
             )}
+          <p>
+            <Link to="/">{textos.tentativa.voltar}</Link>
+          </p>
         </div>
       )}
       {encerramento !== null && fase !== 'terminou' && (
@@ -290,6 +324,18 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
         )}
       </section>
 
+      {confirmacaoAberta && (
+        <ConfirmarFinalizacao
+          tentativaId={tentativa.id}
+          questoes={questoes}
+          fila={fila}
+          marcadas={marcadas}
+          fim={fim}
+          aoVoltar={() => fecharConfirmacao(true)}
+          aoVerSalvo={() => fecharConfirmacao(false)}
+        />
+      )}
+
       <div className={estilos.barraInferior} role="group" aria-label={textos.tentativa.navegacao}>
         <button
           type="button"
@@ -315,16 +361,30 @@ export function Prova({ tentativa, fila, questaoSumiu, fim }: Propriedades) {
               atual={posicao}
               aoEscolher={irPara}
             />
+            <button
+              type="button"
+              className={estilos.botao}
+              disabled={!podeFinalizar}
+              onClick={abrirConfirmacao}
+            >
+              {textos.tentativa.finalizar.botao}
+            </button>
           </div>
         </details>
-        <button
-          type="button"
-          className={estilos.botao}
-          disabled={posicao === total - 1}
-          onClick={() => irPara(posicao + 1)}
-        >
-          {textos.tentativa.proxima}
-        </button>
+        {posicao === total - 1 ? (
+          <button
+            type="button"
+            className={estilos.botao}
+            disabled={!podeFinalizar}
+            onClick={abrirConfirmacao}
+          >
+            {textos.tentativa.finalizar.botao}
+          </button>
+        ) : (
+          <button type="button" className={estilos.botao} onClick={() => irPara(posicao + 1)}>
+            {textos.tentativa.proxima}
+          </button>
+        )}
       </div>
     </div>
   );

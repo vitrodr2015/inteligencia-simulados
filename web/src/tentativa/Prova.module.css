@@ -164,3 +164,10 @@
     animation: none;
   }
 }
+
+.confirmacao {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 2px solid #1b5fbf;
+  border-radius: 0.5rem;
+}

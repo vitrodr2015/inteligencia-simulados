@@ -55,6 +55,13 @@ export interface FilaDeRespostas {
   aguardarEnvios(limiteMs: number): Promise<void>;
   /** O aluno já escolheu alguma coisa NESTA tela? (O que veio do servidor, por `restaurar`, não conta.) */
   temEscolhaLocal(): boolean;
+  /**
+   * "Ver o que está salvo" (D265): adota o valor do SERVIDOR como "salva" nas questões dadas (`undefined` = o servidor não tem
+   * resposta). NUNCA sobrescreve escolha pendente, em envio ou com erro: essas ficam como estão.
+   */
+  adotarDoServidor(
+    respostas: readonly { questaoId: string; alternativa: string | null | undefined }[],
+  ): void;
   /** Para o useSyncExternalStore. */
   obterVersao(): number;
 }

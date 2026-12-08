@@ -163,6 +163,9 @@ export const textos = {
       conferindo: 'Conferindo o tempo…',
       ajustou: 'Ajustamos o relógio com o servidor.',
       enviando: 'O tempo acabou. Enviando sua prova…',
+      enviandoDoAluno: 'Enviando sua prova…',
+      terminouDoAluno:
+        'Sua prova foi enviada. As respostas que o servidor não confirmou podem não ter sido contadas; elas aparecem marcadas.',
       terminou:
         'O tempo acabou. As respostas que o servidor não confirmou podem não ter sido contadas; elas aparecem marcadas.',
       falhou:
@@ -170,6 +173,53 @@ export const textos = {
       falhouSemTentativa: 'Não encontramos esta tentativa para enviar a prova.',
       falhouSemPermissao: 'Esta conta não pode enviar esta prova.',
       tentarDeNovo: 'Tentar de novo',
+    },
+    /** "2", "2 e 5", "2, 5 e 7". */
+    lista: (itens: readonly (string | number)[]): string =>
+      itens.length <= 1
+        ? itens.join('')
+        : `${itens.slice(0, -1).join(', ')} e ${String(itens[itens.length - 1])}`,
+    /** Número como a API entrega, em pt-BR, no máximo 2 casas decimais. */
+    numero: (valor: number): string =>
+      new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(valor),
+    // A confirmação em linha de "Finalizar prova" (D264, D265).
+    finalizar: {
+      botao: 'Finalizar prova',
+      titulo: 'Finalizar a prova?',
+      aviso: 'Depois de finalizar, você não poderá mais mudar as respostas.',
+      emBranco: (n: number) =>
+        n === 0
+          ? 'Nenhuma questão em branco.'
+          : `${n} ${n === 1 ? 'questão em branco' : 'questões em branco'}.`,
+      marcadas: (n: number) =>
+        n === 0
+          ? 'Nenhuma questão marcada para revisar.'
+          : `${n} ${n === 1 ? 'questão marcada' : 'questões marcadas'} para revisar.`,
+      naoConfirmadas: (n: number) =>
+        `${n} ${n === 1 ? 'resposta ainda não foi confirmada' : 'respostas ainda não foram confirmadas'} pelo servidor. ` +
+        `Vamos tentar enviá-${n === 1 ? 'la' : 'las'} ao finalizar, mas ${n === 1 ? 'se ela não chegar' : 'as que não chegarem'} podem não ser contadas.`,
+      conferindo: 'Conferindo as suas respostas com o servidor…',
+      naoConferiu: 'Não foi possível conferir com o servidor agora. Você ainda pode finalizar.',
+      diferenca: (numeros: string, quantas: number) =>
+        `O servidor tem ${quantas === 1 ? 'uma resposta diferente' : 'respostas diferentes'} da que aparece aqui, ` +
+        `${quantas === 1 ? 'na questão' : 'nas questões'} ${numeros}. Isso pode acontecer se a prova foi usada em outra aba ou em outro aparelho.`,
+      verSalvo: 'Ver o que está salvo',
+      finalizarMesmoAssim: 'Finalizar mesmo assim',
+      confirmar: 'Confirmar e finalizar',
+      voltarAProva: 'Voltar à prova',
+    },
+    // A tela final (D263): nota e total como a API entrega, sem calcular nada nem inventar escala.
+    final: {
+      tituloFinalizada: 'Prova enviada',
+      tituloExpirada: 'O tempo acabou',
+      fraseExpirada: 'A nota considera só as respostas que o servidor confirmou a tempo.',
+      nota: (valor: string) => `Nota: ${valor}`,
+      total: (valor: string) => `Total de questões: ${valor}`,
+      contagem: (acertos: string, erros: string, emBranco: string) =>
+        `Acertos: ${acertos} · Erros: ${erros} · Em branco: ${emBranco}`,
+      naoContadas: (n: number, numeros: string) =>
+        `${n} ${n === 1 ? 'resposta não foi contada' : 'respostas não foram contadas'} ` +
+        `(${n === 1 ? 'questão' : 'questões'} ${numeros}).`,
     },
     semConexao: (n: number) =>
       `Sem conexão: ${n} ${n === 1 ? 'resposta aguarda' : 'respostas aguardam'} envio.`,

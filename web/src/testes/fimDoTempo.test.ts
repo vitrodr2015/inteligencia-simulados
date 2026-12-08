@@ -29,6 +29,7 @@ const erro = (
   extras: ConstructorParameters<typeof ErroDaApi>[2] = {},
 ) => new ErroDaApi(status, codigo as CodigoErro | null, extras);
 const gmt = (ms: number) => new Date(ms).toUTCString();
+const NOTA = { nota: 3, total: 5, acertos: 3, erros: 1, emBranco: 1 };
 
 describe('resultadoDoFinalizar (o mesmo mapeador puro: o único lugar que lê status e codigo)', () => {
   const corpo = (status: string) => ({
@@ -43,9 +44,17 @@ describe('resultadoDoFinalizar (o mesmo mapeador puro: o único lugar que lê st
   });
 
   it.each([
-    ['200 FINALIZADA', corpo('FINALIZADA'), { tipo: 'finalizada', status: 'FINALIZADA' }],
-    ['200 EXPIRADA', corpo('EXPIRADA'), { tipo: 'finalizada', status: 'EXPIRADA' }],
-    ['200 com status desconhecido', corpo('OUTRO'), { tipo: 'finalizada', status: null }],
+    [
+      '200 FINALIZADA',
+      corpo('FINALIZADA'),
+      { tipo: 'finalizada', status: 'FINALIZADA', nota: NOTA },
+    ],
+    ['200 EXPIRADA', corpo('EXPIRADA'), { tipo: 'finalizada', status: 'EXPIRADA', nota: NOTA }],
+    [
+      '200 com status desconhecido',
+      corpo('OUTRO'),
+      { tipo: 'finalizada', status: null, nota: null },
+    ],
     [
       '409 TENTATIVA_ENCERRADA EXPIRADA (não é erro)',
       erro(409, 'TENTATIVA_ENCERRADA', { detalhes: { motivo: 'EXPIRADA' } }),
@@ -105,11 +114,67 @@ describe('resultadoDoFinalizar (o mesmo mapeador puro: o único lugar que lê st
     expect(resultadoDoFinalizar(entrada)).toEqual(esperado);
   });
 
-  it('deve deixar de fora a nota, o total e o resto (nada de resultado sai do mapeador)', () => {
+  // TROCADO DE PROPÓSITO NA 4d (D263): na 4c o mapeador descartava a nota; agora a garantia é a LISTA BRANCA: só estas cinco chaves saem.
+  it('deve deixar sair SÓ nota, total, acertos, erros e emBranco (lista branca) e o status lido do corpo', () => {
     const resultado = resultadoDoFinalizar(corpo('FINALIZADA'));
 
-    expect(Object.keys(resultado).sort()).toEqual(['status', 'tipo']);
-    expect(JSON.stringify(resultado)).not.toMatch(/nota|acertos|erros|total|emBranco/);
+    expect(Object.keys(resultado).sort()).toEqual(['nota', 'status', 'tipo']);
+    if (resultado.tipo !== 'finalizada') throw new Error('esperava finalizada');
+    expect(Object.keys(resultado.nota ?? {}).sort()).toEqual([
+      'acertos',
+      'emBranco',
+      'erros',
+      'nota',
+      'total',
+    ]);
+    expect(resultado.nota).toEqual(NOTA);
+  });
+
+  it('NÃO deve deixar sair gabarito, explicacao, correta, itens nem qualquer outro campo, mesmo de um servidor hostil', () => {
+    const hostil = {
+      ...corpo('FINALIZADA'),
+      gabarito: 'B',
+      explicacao: 'porque sim',
+      correta: true,
+      itens: [{ numero: 1, gabarito: 'A', correta: false }],
+      alternativaCerta: 'C',
+      __proto__: { gabarito: 'D' },
+      outro: { aninhado: 'x' },
+    };
+
+    const resultado = resultadoDoFinalizar(hostil);
+
+    expect(resultado).toEqual({ tipo: 'finalizada', status: 'FINALIZADA', nota: NOTA });
+    expect(JSON.stringify(resultado)).not.toMatch(/gabarito|explicacao|correta|itens|aninhado/);
+  });
+
+  it.each([
+    ['nota ausente', { nota: undefined }],
+    ['total como texto', { total: '5' }],
+    ['acertos negativos', { acertos: -1 }],
+    ['erros fracionários', { erros: 1.5 }],
+    ['emBranco NaN', { emBranco: Number.NaN }],
+    ['nota infinita', { nota: Infinity }],
+  ])('deve devolver nota null (e manter o status) quando o corpo tem %s', (_nome, troca) => {
+    expect(resultadoDoFinalizar({ ...corpo('EXPIRADA'), ...troca })).toEqual({
+      tipo: 'finalizada',
+      status: 'EXPIRADA',
+      nota: null,
+    });
+  });
+
+  it('NUNCA deve presumir FINALIZADA só porque veio 200: o status vem do corpo', () => {
+    expect(resultadoDoFinalizar(corpo('EXPIRADA'))).toMatchObject({ status: 'EXPIRADA' });
+    expect(resultadoDoFinalizar(corpo('EM_ANDAMENTO'))).toEqual({
+      tipo: 'finalizada',
+      status: null, // um 200 que não diz FINALIZADA nem EXPIRADA não é presumido nem mostrado como nota
+      nota: null,
+    });
+    expect(resultadoDoFinalizar({ ...corpo('FINALIZADA'), status: undefined })).toEqual({
+      tipo: 'tentarDepois',
+      segundos: null,
+      motivo: 'rede',
+    });
   });
 
   it('deve decidir pelo codigo e nunca pela mensagem do servidor', () => {
@@ -140,7 +205,7 @@ describe('finalizador', () => {
 
     const resultado = await montar(enviar).executar();
 
-    expect(resultado).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA' });
+    expect(resultado).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA', nota: null });
     expect(enviar).toHaveBeenCalledTimes(1);
   });
 
@@ -153,7 +218,7 @@ describe('finalizador', () => {
 
       const resultado = await montar(enviar).executar();
 
-      expect(resultado).toEqual({ tipo: 'terminou', motivo });
+      expect(resultado).toEqual({ tipo: 'terminou', motivo, nota: null });
       expect(enviar).toHaveBeenCalledTimes(1); // sem reenvio
     },
   );
@@ -198,7 +263,7 @@ describe('finalizador', () => {
     expect(enviar).toHaveBeenCalledTimes(2); // o teto de 120 s vale contra o valor absurdo
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(await execucao).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA' });
+    expect(await execucao).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA', nota: null });
   });
 
   it('deve terminar depois de uma falha e um sucesso', async () => {
@@ -211,7 +276,7 @@ describe('finalizador', () => {
     await sem();
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(await execucao).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA' });
+    expect(await execucao).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA', nota: null });
     expect(enviar).toHaveBeenCalledTimes(2);
   });
 
@@ -288,7 +353,7 @@ describe('finalizador', () => {
     expect((await finalizador.executar()).tipo).toBe('falhou');
     const segunda = await finalizador.executar();
 
-    expect(segunda).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA' });
+    expect(segunda).toEqual({ tipo: 'terminou', motivo: 'FINALIZADA', nota: null });
     expect(enviar).toHaveBeenCalledTimes(2);
   });
 });
@@ -337,7 +402,11 @@ describe('sequência do 0:00 (nunca finalizar no escuro)', () => {
       ({
         executar: () => {
           chamadas.push('finalizar');
-          return Promise.resolve<ResultadoFinal>({ tipo: 'terminou', motivo: 'FINALIZADA' });
+          return Promise.resolve<ResultadoFinal>({
+            tipo: 'terminou',
+            motivo: 'FINALIZADA',
+            nota: null,
+          });
         },
         parar: () => undefined,
       } satisfies Finalizador);
@@ -567,7 +636,9 @@ describe('sequência do 0:00 (nunca finalizar no escuro)', () => {
       executar: () => {
         n += 1;
         return Promise.resolve<ResultadoFinal>(
-          n === 1 ? { tipo: 'falhou', motivo: 'rede' } : { tipo: 'terminou', motivo: 'EXPIRADA' },
+          n === 1
+            ? { tipo: 'falhou', motivo: 'rede' }
+            : { tipo: 'terminou', motivo: 'EXPIRADA', nota: null },
         );
       },
       parar: () => undefined,
