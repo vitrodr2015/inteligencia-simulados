@@ -320,17 +320,22 @@ describe('a faixa "sem conexao"', () => {
     await waitFor(() => expect(screen.queryByText(textos.pwa.conexao.fora)).toBeNull());
   });
 
-  it('deve dizer que as respostas ficam guardadas quando a rota e a da prova', async () => {
+  // Troca DELIBERADA da 8a: o texto antigo prometia "guardadas neste aparelho", mas a fila pode cair para a memória (D269), com aviso próprio, e
+  // os dois avisos se contradiriam. O texto novo não promete onde as respostas ficam; este teste é mais estrito (o texto exato e sem as palavras).
+  it('deve pedir para continuar respondendo na prova, sem prometer onde as respostas ficam guardadas', async () => {
     const { servico } = criarServicoFalso({ disponivel: false, dispensada: false });
     await abrir({ servico, caminho: `/tentativas/${ID}`, locks: criarLocksComQuery() });
     await screen.findByRole('heading', { level: 2, name: textos.tentativa.tituloDaQuestao(1, 2) });
 
     ficarOffline();
 
-    expect(await screen.findByText(textos.pwa.conexao.foraNaProva)).toHaveAttribute(
-      'role',
-      'status',
+    const faixa = await screen.findByText(textos.pwa.conexao.foraNaProva);
+    expect(faixa).toHaveAttribute('role', 'status');
+    expect(faixa).toHaveTextContent(
+      'Você está sem conexão. Continue respondendo; enviaremos suas respostas quando a conexão voltar.',
     );
+    expect(faixa.textContent).not.toMatch(/guardad|aparelho/i);
+    expect(textos.pwa.conexao.fora).toBe('Você está sem conexão.'); // fora da prova, o texto curto de sempre
     expect(screen.queryByText(textos.pwa.conexao.fora)).toBeNull();
     ficarOnline();
     await waitFor(() => expect(screen.queryByText(textos.pwa.conexao.foraNaProva)).toBeNull());

@@ -193,7 +193,7 @@ export const textos = {
     conexao: {
       fora: 'Você está sem conexão.',
       foraNaProva:
-        'Você está sem conexão. Suas respostas ficam guardadas neste aparelho e serão enviadas quando a conexão voltar.',
+        'Você está sem conexão. Continue respondendo; enviaremos suas respostas quando a conexão voltar.',
     },
   },
   historico: {
