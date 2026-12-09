@@ -323,7 +323,7 @@ describe('login', () => {
     const email = await screen.findByLabelText(textos.entrar.email);
     await waitFor(() => expect(email).toHaveAttribute('aria-invalid', 'true'));
     expect(email).toHaveAccessibleDescription(textos.entrar.campos.email);
-    expect(email).toHaveFocus();
+    await waitFor(() => expect(email).toHaveFocus()); // o foco vem de um efeito depois do erro
     expect(screen.getByLabelText(textos.entrar.senha)).not.toHaveAttribute('aria-invalid');
     expect(document.body.textContent).not.toContain('texto do servidor');
   });

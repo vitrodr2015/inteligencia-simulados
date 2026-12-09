@@ -153,7 +153,9 @@ describe('a lista do histórico', () => {
       ],
     });
 
-    expect(await h1()).toHaveFocus();
+    // O foco vem de um useEffect depois da montagem: espera o foco, não só o h1 aparecer (a versão anterior era intermitente).
+    const titulo = await h1();
+    await waitFor(() => expect(titulo).toHaveFocus());
     const [andamento, finalizada, expirada] = await waitFor(() => {
       const itens = itensDaLista();
       expect(itens).toHaveLength(3);
