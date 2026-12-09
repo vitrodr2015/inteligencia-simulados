@@ -244,4 +244,90 @@ describe('guarda das regras do front', () => {
 
     expect(comTextoSolto).toEqual([]);
   });
+
+  it('deve so src/historico/api.ts chamar GET /tentativas (a lista); se ninguem chamar, a guarda esta cega', () => {
+    const chamaALista = /\.GET\(\s*['"]\/api\/v1\/tentativas['"]/;
+    const achados = Object.entries(fontes)
+      .filter(([arquivo]) => !arquivo.startsWith('/src/testes/'))
+      .filter(([, texto]) => chamaALista.test(texto))
+      .map(([arquivo]) => arquivo);
+
+    expect(Object.keys(fontes).some((arquivo) => arquivo.startsWith('/src/historico/'))).toBe(true);
+    expect(achados).toEqual(['/src/historico/api.ts']);
+    // a própria expressão: pega a lista, não o POST que inicia nem o GET por id
+    expect(chamaALista.test("api.GET('/api/v1/tentativas', {})")).toBe(true);
+    expect(chamaALista.test("api.POST('/api/v1/tentativas', {})")).toBe(false);
+    expect(chamaALista.test("api.GET('/api/v1/tentativas/{id}', {})")).toBe(false);
+  });
+
+  it('deve a guarda APONTAR um arquivo falso em historico/ com a chamada ou os tipos do resultado (historico/ fica FORA da lista de permitidos)', () => {
+    const chamada = "api.GET('/api/v1/tentativas/{id}/resultado', {})";
+    const tipo = "import type { ResultadoResponse } from '../api/schema';";
+    const itens = "type Item = components['schemas']['ItemDoResultadoResponse'];";
+    const falsas: Record<string, string> = {
+      '/src/historico/Falso.ts': chamada,
+      '/src/historico/Falso.tsx': tipo,
+      '/src/historico/Outro.ts': itens,
+      '/src/historico/Limpo.ts': "export const rotaDoResultado = () => '';",
+    };
+
+    expect(PERMITIDOS_DO_RESULTADO).not.toContain('/src/historico/');
+    expect(arquivosComResultadoForaDoPermitido(falsas, PERMITIDOS_DO_RESULTADO).sort()).toEqual([
+      '/src/historico/Falso.ts',
+      '/src/historico/Falso.tsx',
+      '/src/historico/Outro.ts',
+    ]);
+  });
+
+  it('deve o historico nunca depender do resultado, da fila nem da tela da prova, e nunca ir para o disco (so memoria do React Query)', () => {
+    const doHistorico = Object.entries(fontes).filter(([arquivo]) =>
+      arquivo.startsWith('/src/historico/'),
+    );
+    expect(doHistorico.length).toBeGreaterThan(4);
+    const dependencias = [
+      /from\s+['"]\.\.\/resultado[/'"]/,
+      /from\s+['"]\.\.\/fila[/'"]/,
+      /from\s+['"]\.\.\/tentativa[/'"]/,
+      /from\s+['"]\.\.\/sessao\/armazenamento/,
+      /\bindexedDB\b/,
+      /from\s+['"]idb['"]/,
+      /\bnavigator\.locks\b/,
+      /\bcaches\b\s*\./,
+      /\btempoGastoMs\b/,
+    ];
+
+    for (const [arquivo, texto] of doHistorico) {
+      for (const dependencia of dependencias) {
+        expect(dependencia.test(texto), `${arquivo} ${String(dependencia)}`).toBe(false);
+      }
+    }
+  });
+
+  it('deve nenhum codigo ler ou enviar tempoGastoMs (so comentarios podem citar o nome; testes e o esquema gerado ficam de fora)', () => {
+    const semComentarios = (texto: string) =>
+      texto.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    const usa = (texto: string) => semComentarios(texto).includes('tempo' + 'GastoMs');
+    const achados = Object.entries(fontes)
+      .filter(([arquivo]) => !arquivo.startsWith('/src/testes/'))
+      .filter(([, texto]) => usa(texto))
+      .map(([arquivo]) => arquivo);
+
+    expect(Object.keys(fontes).length).toBeGreaterThan(40);
+    expect(achados).toEqual([]);
+    // a própria regra: pega o código, não o comentário
+    expect(usa('const corpo = { alternativa, tempoGastoMs: 12 };')).toBe(true);
+    expect(usa('const x = resposta.tempoGastoMs;')).toBe(true);
+    expect(usa("const nome = 'tempoGastoMs';")).toBe(true);
+    expect(usa('// nunca enviar tempoGastoMs')).toBe(false);
+    expect(usa('/** NÃO leva `tempoGastoMs` (LGPD) */ const a = 1;')).toBe(false);
+    expect(usa('/*\n * tempoGastoMs\n */')).toBe(false);
+  });
+
+  it('deve as regras globais (console, eval, innerHTML e textos soltos) varrerem tambem src/historico/ e src/resultado/', () => {
+    for (const pasta of ['/src/historico/', '/src/resultado/']) {
+      const daPasta = Object.keys(fontes).filter((arquivo) => arquivo.startsWith(pasta));
+      expect(daPasta.length, pasta).toBeGreaterThan(3);
+    }
+    expect(Object.keys(fontes)).toContain('/src/historico/TelaDoHistorico.tsx'); // um .tsx de verdade, que a regra dos textos varre
+  });
 });

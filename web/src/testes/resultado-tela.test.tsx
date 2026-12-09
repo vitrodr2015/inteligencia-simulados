@@ -556,10 +556,20 @@ describe('acessibilidade basica por papeis e nomes', () => {
     expect(screen.getByRole('link', { name: t.voltarParaAsProvas })).toHaveAttribute('href', '/');
   });
 
-  it('deve a tela do resultado NAO ter link para o historico (e da 6b)', async () => {
+  // Troca DELIBERADA da 6b: na 6a este teste exigia que a tela NÃO tivesse link para o histórico (a rota era da 6b). Agora a rota existe,
+  // e o teste exige exatamente UM link para ela, pelo caminho de rotas.ts, e nenhum outro caminho do histórico solto na tela.
+  it('deve a tela do resultado ter UM link para o historico (via rotas.ts) quando o aluno nao veio de la', async () => {
     await aberto();
 
-    expect(html()).not.toContain('historico');
+    const links = screen
+      .getAllByRole('link')
+      .filter((l) => l.getAttribute('href')?.includes('historico'));
+    expect(links).toHaveLength(2); // o do cabeçalho ("Histórico") e o da tela ("Ver meu histórico")
+    expect(screen.getByRole('link', { name: t.verMeuHistorico })).toHaveAttribute(
+      'href',
+      '/historico',
+    );
+    expect(screen.queryByRole('link', { name: t.voltarParaOHistorico })).toBeNull();
   });
 });
 
