@@ -33,6 +33,11 @@ export interface Semente {
   readonly provaCurtaId: string;
   readonly tituloDaProvaCurta: string;
   readonly quantidadeDeQuestoesDaProvaCurta: number;
+  /** Prova PUBLICADA GRANDE (50 questões geradas por código, 60 minutos), para testar telas estreitas (fatia 8a). */
+  readonly provaGrandeId: string;
+  readonly tituloDaProvaGrande: string;
+  readonly quantidadeDeQuestoesDaProvaGrande: number;
+  readonly duracaoDaProvaGrandeMinutos: number;
 }
 
 const LETRAS = ['A', 'B', 'C', 'D', 'E'] as const;
@@ -70,6 +75,97 @@ export const EXPLICACOES_DA_SEMENTE: readonly (string | null)[] = QUESTOES.map(
   (q) => q.explicacao ?? null,
 );
 
+/** Uma questão da semente: enunciado, as cinco opções (A a E, na ordem), a letra certa e a explicação (opcional). */
+type QuestaoDaSemente = (typeof QUESTOES)[number];
+
+/** A PROVA GRANDE (fatia 8a): 50 questões geradas por código, para testar 30 a 50 questões em 360 px. 60 minutos. */
+export const QUESTOES_DA_PROVA_GRANDE = 50;
+export const DURACAO_DA_PROVA_GRANDE_MINUTOS = 60;
+
+const TEXTO_LONGO =
+  'Este é um texto fictício e bem longo, escrito só para testar a rolagem e a quebra de linha em telas estreitas. ';
+
+/**
+ * Gera as 50 questões da prova grande: aritmética simples, sem NENHUM conteúdo real (D249). DETERMINÍSTICA (nenhum sorteio: a mesma saída
+ * sempre). Variedade: as seis marcas permitidas (`<b> <u> <i> <sup> <sub> <br>`), as entidades `&lt;` e `&amp;`, o gabarito espalhado
+ * pelas cinco letras, duas explicações (uma com `<b>` e `<br>`) e um enunciado bem longo.
+ */
+export function gerarQuestoesDaProvaGrande(): QuestaoDaSemente[] {
+  return Array.from({ length: QUESTOES_DA_PROVA_GRANDE }, (_, indice) => {
+    const n = indice + 1;
+    const gabarito = LETRAS[(n * 7 + 3) % 5] as (typeof LETRAS)[number];
+    const posicaoDoCerto = LETRAS.indexOf(gabarito);
+    const a = 12 + n;
+    const b = (n % 9) + 2;
+    let enunciado: string;
+    let certo: number;
+    let explicacao: string | undefined;
+    switch (n % 10) {
+      case 0:
+        enunciado = `Quanto é ${a} + ${b}?`;
+        certo = a + b;
+        break;
+      case 1:
+        enunciado = `Quanto é ${a} − ${b}?`;
+        certo = a - b;
+        break;
+      case 2:
+        enunciado = `Quanto é ${a} × ${b}?`;
+        certo = a * b;
+        break;
+      case 3: {
+        const quociente = (n % 7) + 2;
+        enunciado = `Quanto é ${b * quociente} ÷ ${b}?`;
+        certo = quociente;
+        if (n === 33) explicacao = 'Dividir é repartir em partes iguais.';
+        break;
+      }
+      case 4:
+        enunciado = `Quanto é <b>${a}</b> + <i>${b}</i>?`;
+        certo = a + b;
+        break;
+      case 5:
+        enunciado =
+          n === 25
+            ? `Leia o texto com atenção. ${TEXTO_LONGO.repeat(35)}Depois do texto: qual é o dobro de <u>${a}</u>?`
+            : `Qual é o dobro de <u>${a}</u>?`;
+        certo = 2 * a;
+        break;
+      case 6:
+        enunciado = `Quanto é ${b}<sup>2</sup>?`;
+        certo = b * b;
+        break;
+      case 7:
+        enunciado = `Qual é o valor de ${a}<sub>10</sub> + ${b}?`;
+        certo = a + b;
+        if (n === 7) explicacao = `<b>Somando</b> ${a} e ${b}.<br>O resultado é ${a + b}.`;
+        break;
+      case 8:
+        enunciado = `Leia com atenção:<br>${a} + ${b}<br>Quanto dá?`;
+        certo = a + b;
+        break;
+      default: {
+        enunciado = `É verdade que ${a} &lt; ${a + b + 1} &amp; ${b} &lt; ${a}?`;
+        const opcoes = ['Não', 'Só a primeira', 'Só a segunda', 'Nenhuma das anteriores'];
+        opcoes.splice(posicaoDoCerto, 0, 'Sim');
+        return {
+          enunciado,
+          opcoes: opcoes as unknown as QuestaoDaSemente['opcoes'],
+          gabarito,
+        };
+      }
+    }
+    const erradas = [certo + 1, certo - 1, certo + 2, certo + 10].map(String);
+    erradas.splice(posicaoDoCerto, 0, String(certo));
+    return {
+      enunciado,
+      opcoes: erradas as unknown as QuestaoDaSemente['opcoes'],
+      gabarito,
+      ...(explicacao === undefined ? {} : { explicacao }),
+    };
+  });
+}
+
 function exigir(nome: string): string {
   const valor = process.env[nome];
   if (!valor)
@@ -78,7 +174,7 @@ function exigir(nome: string): string {
 }
 
 /**
- * Cria a semente pela API: matéria, subtópico, uma prova com 5 questões e uma PROVA CURTA (1 minuto, 3 questões), ambas com gabarito e publicadas, e uma prova em
+ * Cria a semente pela API: matéria, subtópico, uma prova com 5 questões, uma PROVA CURTA (1 minuto, 3 questões) e uma PROVA GRANDE (50 questões, 60 minutos), todas com gabarito e publicadas, e uma prova em
  * rascunho. Cada execução usa nomes novos e sorteia o ano e o semestre pelo sufixo aleatório: a API recusa (409) duas provas com
  * a mesma banca, ano e semestre, então repetir a semente exige variar isso. Mesmo assim, o mais seguro é UMA semente por banco.
  */
@@ -139,9 +235,9 @@ export async function semear(
     ano: number;
     semestre: number;
     duracaoMinutos: number;
-    quantas: number;
+    questoes: readonly QuestaoDaSemente[];
   }) {
-    const questoes = QUESTOES.slice(0, dados.quantas);
+    const questoes = dados.questoes;
     const prova = await dar(
       'prova',
       api.POST('/api/v1/admin/provas', {
@@ -203,7 +299,7 @@ export async function semear(
     ano: 2000 + (numero % 101),
     semestre: 1 + (numero % 2),
     duracaoMinutos,
-    quantas: QUESTOES.length,
+    questoes: QUESTOES,
   });
 
   // A PROVA CURTA (1 minuto, 3 questões) serve ao fim do tempo (fatia 4c). Banca, ano e semestre DIFERENTES da principal: a API
@@ -215,7 +311,18 @@ export async function semear(
     ano: 2000 + ((numero + 1) % 101),
     semestre: 1 + ((numero + 1) % 2),
     duracaoMinutos: DURACAO_DA_PROVA_CURTA_MINUTOS,
-    quantas: QUESTOES_DA_PROVA_CURTA,
+    questoes: QUESTOES.slice(0, QUESTOES_DA_PROVA_CURTA),
+  });
+
+  // A PROVA GRANDE (50 questões, 60 minutos): outra banca, ano e semestre (a API recusa 409 a repetição dos três).
+  const tituloDaProvaGrande = `Prova grande fictícia ${sufixo}`;
+  const provaGrande = await criarProvaPublicada({
+    titulo: tituloDaProvaGrande,
+    banca: 'Banca Fictícia Grande',
+    ano: 2000 + ((numero + 2) % 101),
+    semestre: 1 + ((numero + 2) % 2),
+    duracaoMinutos: DURACAO_DA_PROVA_GRANDE_MINUTOS,
+    questoes: gerarQuestoesDaProvaGrande(),
   });
 
   const rascunho = await dar(
@@ -241,6 +348,10 @@ export async function semear(
     provaCurtaId: provaCurta.id,
     tituloDaProvaCurta,
     quantidadeDeQuestoesDaProvaCurta: QUESTOES_DA_PROVA_CURTA,
+    provaGrandeId: provaGrande.id,
+    tituloDaProvaGrande,
+    quantidadeDeQuestoesDaProvaGrande: QUESTOES_DA_PROVA_GRANDE,
+    duracaoDaProvaGrandeMinutos: DURACAO_DA_PROVA_GRANDE_MINUTOS,
   };
 }
 
