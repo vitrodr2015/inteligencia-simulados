@@ -424,6 +424,15 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Guarda:** a regex do caminho `/resultado` passou a ignorar o que vem depois de um ponto (`./resultado/...` é importação da pasta, não a rota da API); a rota do front `tentativas/:id/resultado` mora em `rotas.ts` (`modeloDaRotaDoResultado`).
 - **Fora desta fatia (6b):** `/historico`, links no cabeçalho e no Painel, "Retomar" por status, invalidação do histórico. O `total` do `TentativaResumoResponse` existe no esquema (conferido no plano), então a 6b não precisa de mudança no backend.
 
+### Sprint 4, fatia 6b (o histórico), branch `feat/web-historico`
+
+- **O que entrou:** `web/src/historico/` (api, `paraHistorico` com a lista branca, dedupe e a nota por status, `resultadoDoHistorico`, tela com "Carregar mais", item, data), a rota `/historico` (só aluno), os links "Histórico" (cabeçalho), "Ver meu histórico" (Painel e resultado; "Voltar para o histórico" quando se chega por ele) e a invalidação ao iniciar e ao finalizar (D282; D280 e D281 completadas). Backend sem mudança.
+- **Numeração:** a D279 já era a tela do resultado (6a), então o histórico é a D282; a próxima livre é a D283.
+- **R6 e R5 na API real (antes da tela):** o `total` VEM sempre (inteiro) no `GET /tentativas`; em andamento `acertos`, `nota` e `finalizadaEm` são nulos; 26 tentativas = 2 páginas (20 e 6), ordem decrescente, sem repetição; outro aluno vê vazio; página fora do intervalo = 200 vazio (D29); ADMIN 403; `no-store`. Parâmetros reais: `page` e `size` (não `pagina` e `tamanho`).
+- **Guardas novas:** só `src/historico/api.ts` chama a lista; `src/historico/` fora da lista de permitidos do resultado e sem dependência de `resultado/`, `fila/`, `tentativa/` nem disco; NENHUM código lê ou envia `tempoGastoMs` (a regra tira os comentários antes de procurar).
+- **Troca deliberada de teste:** o teste da 6a "a tela do resultado NÃO tem link para o histórico" virou "tem UM link para o histórico (via `rotas.ts`)", porque a 6b entrega a rota.
+- **Falta:** PWA e CSP (7), navegador real e celulares (8), texto alternativo das imagens, LGPD/menores. A rota continua NÃO pronta para alunos reais. Critério para a fatia 8 (histórico): foco e leitor de tela, lista longa em 360 px, "Carregar mais" com rolagem, botão Voltar depois do logout e `no-store`.
+
 ## Pendências
 
 - **EXPOSTO até o Módulo 17 (rodar só em localhost, aviso no `README.md`):** não há HTTPS nem HSTS, nem proxy confiável atrás de balanceador, nem deploy. O Módulo 13A fechou o limite de tentativas e o 13B fechou o refresh (guardado e rotacionado), o logout e a troca de senha. O Módulo 11 fechou: a escrita do catálogo é só ADMIN, o STUDENT só vê ativos, GUARDIAN não faz nada, rota nova nasce negada e o CORS é por lista. O admin nasce no bootstrap (Módulo 12).
