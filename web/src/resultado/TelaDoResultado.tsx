@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { buscarTentativa, chaveDaTentativa, type Tentativa } from '../provas/api';
 import { paraTela } from '../questao/paraTela';
-import { rotaDaProva, rotaDasProvas } from '../rotas';
+import { rotaDaProva, rotaDasProvas, rotaDoHistorico } from '../rotas';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
 import {
@@ -30,6 +30,8 @@ export function TelaDoResultado({ id }: { id: string }) {
   useEffect(() => {
     tituloRef.current?.focus();
   }, []);
+  // Quem chegou pelo histórico volta para ele; os outros só o encontram (D280). O `state` é só um marcador do app.
+  const veioDoHistorico = (useLocation().state as { de?: unknown } | null)?.de === 'historico';
 
   const tentativa = useQuery({
     queryKey: chaveDaTentativa(id),
@@ -77,6 +79,13 @@ export function TelaDoResultado({ id }: { id: string }) {
       )}
       <p>
         <Link to={rotaDasProvas()}>{textos.resultado.voltarParaAsProvas}</Link>
+      </p>
+      <p>
+        <Link to={rotaDoHistorico()}>
+          {veioDoHistorico
+            ? textos.resultado.voltarParaOHistorico
+            : textos.resultado.verMeuHistorico}
+        </Link>
       </p>
     </>
   );

@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ErroDaApi, tentativaIdDoErro } from '../api/erro';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
+import { prefixoDoHistorico } from '../historico/api';
 import { mensagemGeral } from '../paginas/mensagens';
 import { textos } from '../textos';
 import {
@@ -61,6 +62,8 @@ export function ListaDeProvas() {
     try {
       const tentativa = await iniciarTentativa(api, prova.id);
       consultas.setQueryData(chaveDaTentativa(tentativa.id), tentativa);
+      // A tentativa nova entra no histórico (D281): invalida; nada é buscado enquanto a tela do histórico não estiver aberta.
+      void consultas.invalidateQueries({ queryKey: prefixoDoHistorico });
       void navegar(`/tentativas/${tentativa.id}`);
     } catch (erro) {
       let aviso: Aviso;

@@ -1,9 +1,14 @@
 import { Link, Outlet } from 'react-router';
+import { useAutenticacao } from './auth/ContextoDeAutenticacao';
+import { rotaDoHistorico } from './rotas';
 import estilos from './Layout.module.css';
 import { textos } from './textos';
 
 /** Layout mínimo e acessível: link de pular, landmarks (banner, main, contentinfo) e a língua da página no index.html. */
 export function Layout() {
+  const { estado } = useAutenticacao();
+  // O histórico é do aluno: só ele, e só com sessão, vê o link (D280).
+  const ehAluno = estado.status === 'logado' && estado.usuario.papel === 'STUDENT';
   return (
     <>
       <a className={estilos.pular} href="#conteudo">
@@ -13,6 +18,11 @@ export function Layout() {
         <Link to="/" className={estilos.marca}>
           {textos.app.nome}
         </Link>
+        {ehAluno && (
+          <nav aria-label={textos.historico.navegacao}>
+            <Link to={rotaDoHistorico()}>{textos.historico.linkDoCabecalho}</Link>
+          </nav>
+        )}
       </header>
       <main id="conteudo" tabIndex={-1} className={estilos.principal}>
         <Outlet />

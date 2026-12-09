@@ -179,6 +179,44 @@ export const textos = {
     tituloDaQuestao: (numero: number, total: number) => `Questão ${numero} de ${total}`,
     anterior: 'Anterior',
     proxima: 'Próxima',
+    verMeuHistorico: 'Ver meu histórico',
+    voltarParaOHistorico: 'Voltar para o histórico',
+  },
+  historico: {
+    titulo: 'Meu histórico',
+    linkDoCabecalho: 'Histórico',
+    linkDoPainel: 'Ver meu histórico',
+    navegacao: 'Principal',
+    carregando: 'Carregando seu histórico…',
+    vazio: 'Você ainda não fez nenhuma prova.',
+    verAsProvas: 'Ver as provas',
+    semPermissao: 'Esta conta não tem histórico de provas.',
+    falhou: 'Não foi possível carregar o histórico.',
+    ocupado: 'O servidor está ocupado. Tente de novo em instantes.',
+    ocupadoComEspera: (segundos: number) =>
+      `O servidor está ocupado. Tente de novo daqui a ${segundos} ${segundos === 1 ? 'segundo' : 'segundos'}.`,
+    tentarDeNovo: 'Tentar de novo',
+    carregarMais: 'Carregar mais',
+    carregandoMais: 'Carregando…',
+    mostrando: (mostradas: number, total: number) =>
+      `Mostrando ${mostradas} de ${total} ${total === 1 ? 'tentativa' : 'tentativas'}.`,
+    ocultadas: (n: number) =>
+      n === 1
+        ? '1 tentativa não pôde ser mostrada porque veio com dados inválidos.'
+        : `${n} tentativas não puderam ser mostradas porque vieram com dados inválidos.`,
+    iniciadaEm: (data: string) => `Iniciada em ${data}`,
+    status: {
+      EM_ANDAMENTO: '◔ Em andamento',
+      FINALIZADA: '✓ Finalizada',
+      EXPIRADA: '⌛ Expirada',
+    },
+    nota: (acertos: number, total: number) =>
+      `Nota: ${acertos} de ${total} ${total === 1 ? 'questão' : 'questões'}`,
+    notaIndisponivel: 'Nota indisponível',
+    retomar: 'Retomar',
+    verResultado: 'Ver resultado',
+    retomarProva: (titulo: string) => `Retomar: ${titulo}`,
+    verResultadoDaProva: (titulo: string) => `Ver resultado: ${titulo}`,
   },
   tentativa: {
     titulo: 'Prova',

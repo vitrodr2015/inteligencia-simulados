@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { ErroDaApi } from '../api/erro';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { mensagemGeral } from '../paginas/mensagens';
+import { prefixoDoHistorico } from '../historico/api';
 import { buscarTentativa, chaveDaTentativa } from '../provas/api';
 import { rotaDoResultado } from '../rotas';
 import type { FilaPersistente } from '../fila/filaPersistente';
@@ -164,6 +165,8 @@ function ProvaDaTentativa({
       fila.encerrar(motivo); // o servidor encerrou: trava, para os reenvios e marca "não contada" o que não chegou
       // Voltar a esta rota depois mostra o estado ENCERRADO, nunca a prova de antes (D263).
       void clienteDeConsultas.invalidateQueries({ queryKey: chaveDaTentativa(id) });
+      // O histórico mostra o novo status e a nota (D281): invalida; nada é buscado antes de o aluno abri-lo.
+      void clienteDeConsultas.invalidateQueries({ queryKey: prefixoDoHistorico });
     },
   });
 
