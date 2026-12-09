@@ -1,7 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { build, preview, type PreviewServer } from 'vite';
+import { preview, type PreviewServer } from 'vite';
 import { http, passthrough } from 'msw';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -15,6 +16,7 @@ import {
   SEM_CACHE,
   UM_DIA,
 } from '../../seguranca/cabecalhos';
+import { conferirDist } from '../../pwa/conferirDist';
 import { montarPoliticaCsp } from '../../seguranca/politicaCsp';
 import { servidor } from './servidor';
 
@@ -78,6 +80,8 @@ describe('Cache-Control por caminho', () => {
       expect(cacheDoCaminho(caminho), caminho).toBe(UM_DIA);
     }
     expect(cacheDoCaminho('/sw.js')).not.toMatch(/max-age/);
+    // O runtime do Workbox que o sw.js importa leva hash no nome (muda com o conteúdo): imutável.
+    expect(cacheDoCaminho('/workbox-2fbc6a65.js')).toBe(IMUTAVEL);
     expect(REGRAS_DE_CACHE.some((r) => r.caminho === '/sw.js')).toBe(true); // o sw.js da 7b já tem a regra
   });
 });
@@ -122,11 +126,22 @@ describe('o vite preview serve os cabecalhos de verdade', () => {
   });
 
   it('deve responder em /, em /assets/..., no manifesto e numa rota do app com os cabecalhos e a CSP exata da funcao', async () => {
-    await build({
-      mode: 'production',
-      logLevel: 'silent',
-      build: { outDir: pasta, emptyOutDir: true },
-    });
+    // O build roda num PROCESSO FILHO (o mesmo `vite build` do projeto, em produção): dentro do ambiente jsdom do vitest o plugin do service
+    // worker não consegue gravar o sw.js (a `URL` do jsdom não é a do Node), e o NODE_ENV=test do vitest deixaria o JS sem minificar.
+    execFileSync(
+      process.execPath,
+      [
+        resolve(process.cwd(), 'node_modules', 'vite', 'bin', 'vite.js'),
+        'build',
+        '--outDir',
+        pasta,
+        '--emptyOutDir',
+        '--logLevel',
+        'silent',
+      ],
+      { cwd: process.cwd(), env: { ...process.env, NODE_ENV: 'production' }, stdio: 'pipe' },
+    );
+    expect(conferirDist(pasta, PADRAO)).toEqual([]); // o dist REAL passa na conferência (inclui o sw.js)
     servidorDePreview = await preview({
       mode: 'production',
       logLevel: 'silent',
@@ -143,7 +158,7 @@ describe('o vite preview serve os cabecalhos de verdade', () => {
     const html = readFileSync(join(pasta, 'index.html'), 'utf8');
     const arquivoDeAsset = /\/assets\/[^"']+\.js/.exec(html)?.[0] as string;
     const respostas = await Promise.all(
-      ['/', '/historico', arquivoDeAsset, '/manifest.webmanifest', '/icone-192.png'].map(
+      ['/', '/historico', arquivoDeAsset, '/manifest.webmanifest', '/icone-192.png', '/sw.js'].map(
         async (caminho) => ({
           caminho,
           resposta: await fetch(base + caminho),
@@ -169,5 +184,12 @@ describe('o vite preview serve os cabecalhos de verdade', () => {
     expect(
       respostas.find((r) => r.caminho === '/icone-192.png')?.resposta.headers.get('content-type'),
     ).toBe('image/png');
+    // O service worker NUNCA fica preso em cache: no-cache (nunca max-age) e javascript; e o index.html do preview não tem script inline.
+    const sw = respostas.find((r) => r.caminho === '/sw.js')?.resposta;
+    expect(sw?.headers.get('cache-control')).toBe('no-cache');
+    expect(sw?.headers.get('cache-control')).not.toMatch(/max-age/);
+    expect(sw?.headers.get('content-type')).toMatch(/javascript/);
+    const doPreview = await (await fetch(`${base}/`)).text();
+    expect(doPreview).not.toMatch(/<script(?![^>]*\bsrc=)/i);
   }, 60_000);
 });
