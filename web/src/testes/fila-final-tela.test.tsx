@@ -449,9 +449,10 @@ describe('logout com respostas não enviadas (D274)', () => {
     fireEvent.click(tela.na.getByRole('button', { name: textos.painel.sair }));
     await tela.na.findByText(pergunta(2));
 
-    fireEvent.click(
-      tela.na.getByRole('button', { name: textos.painel.sairComPendentes.sairEPerder }),
-    );
+    // TROCADO NA D276: o botão passou de "Sair e perder" para "Sair e perder as respostas" (texto mais explícito, mesmo comportamento);
+    // o teste agora procura o texto por extenso, não só a constante.
+    expect(textos.painel.sairComPendentes.sairEPerder).toBe('Sair e perder as respostas');
+    fireEvent.click(tela.na.getByRole('button', { name: 'Sair e perder as respostas' }));
 
     await tela.na.findByRole('heading', { level: 1, name: textos.entrar.titulo });
     expect(s.logouts).toBe(1);

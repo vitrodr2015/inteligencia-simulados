@@ -75,7 +75,7 @@ export const textos = {
           ? 'Você tem 1 resposta ainda não enviada. Se sair agora, ela será perdida.'
           : `Você tem ${n} respostas ainda não enviadas. Se sair agora, elas serão perdidas.`,
       voltar: 'Voltar',
-      sairEPerder: 'Sair e perder',
+      sairEPerder: 'Sair e perder as respostas',
     },
     soAlunos: 'Este aplicativo é para alunos. Esta conta não tem provas para fazer aqui.',
   },
