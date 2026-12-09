@@ -33,6 +33,10 @@ interface Valor {
   agora: Gerente['agora'];
   /** Os Web Locks da UMA aba por prova (D270); undefined = sem proteção. */
   gerenciadorDeProva: Gerente['gerenciadorDeProva'];
+  /** Quantas respostas ainda não enviadas a conta tem no disco (null = a leitura falhou: o logout não é bloqueado). D274. */
+  pendentesDaConta: Gerente['contarPendentesDaConta'];
+  /** "Sair e perder": apaga a fila e as marcas da conta inteira (nunca lança). */
+  apagarFilaDaConta: Gerente['apagarFilaDaConta'];
   estado: EstadoDeAutenticacao;
   entrar(email: string, senha: string): Promise<void>;
   cadastrar(dados: DadosDeCadastro): Promise<void>;
@@ -75,10 +79,13 @@ export function ProvedorDeAutenticacao({
         if (!ativo) return;
         if (resultado === 'sem-sessao') {
           setEstado({ status: 'anonimo', aviso: null });
+          void gerente.limparNaAbertura(); // sem sessão: só o vencido
         } else if (resultado === 'perdida') {
           setEstado({ status: 'anonimo', aviso: 'sessao-terminou' });
+          void gerente.limparNaAbertura(); // a perda de sessão NÃO apaga a fila: só o vencido
         } else {
           const usuario = await gerente.carregarUsuario();
+          void gerente.limparNaAbertura(); // com sessão: o vencido e o de conta diferente
           if (ativo) setEstado({ status: 'logado', usuario });
         }
       } catch (erro) {
@@ -109,6 +116,8 @@ export function ProvedorDeAutenticacao({
       temposDaFila: gerente.temposDaFila,
       agora: gerente.agora,
       gerenciadorDeProva: gerente.gerenciadorDeProva,
+      pendentesDaConta: gerente.contarPendentesDaConta,
+      apagarFilaDaConta: gerente.apagarFilaDaConta,
       estado,
       async entrar(email, senha) {
         // O gerente só abre a sessão se o perfil (GET /me) vier; se não vier, nada fica gravado e o refresh é revogado (D245).

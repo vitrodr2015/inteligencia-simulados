@@ -131,7 +131,7 @@ describe.each([
     expect(await arm.descartarTentativa(CONTA, TENTATIVA)).toBe(2);
 
     const carga = await arm.carregar(CONTA, TENTATIVA, AGORA);
-    expect(carga).toEqual({ pendentes: [], marcas: [] });
+    expect(carga).toEqual({ pendentes: [], naoContadas: [], marcas: [] });
     expect((await arm.carregar(CONTA, 'tentativa-2', AGORA)).pendentes).toHaveLength(1);
   });
 
