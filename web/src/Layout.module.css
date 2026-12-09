@@ -7,18 +7,30 @@
   left: 0.5rem;
   top: 0.5rem;
   padding: 0.5rem 1rem;
-  background: #ffffff;
-  color: #0b1f3a;
+  background: var(--cor-fundo);
+  color: var(--cor-primaria);
   z-index: 10;
 }
 
 .cabecalho {
   padding: 1rem;
-  background: #0b1f3a;
+  background: var(--cor-primaria);
 }
 
-.marca {
-  color: #ffffff;
+/* Links do cabeçalho: cor clara sobre o fundo escuro (o azul padrão dava ~1,8:1), foco amarelo e alvo de 44 px. */
+.cabecalho a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo-minimo);
+  color: var(--cor-link-no-cabecalho);
+}
+
+.cabecalho a:focus-visible {
+  outline-color: var(--cor-foco-no-escuro);
+}
+
+.cabecalho .marca {
+  color: var(--cor-sobre-primaria);
   font-weight: 700;
   text-decoration: none;
 }
@@ -33,5 +45,5 @@
   max-width: 44rem;
   margin: 0 auto;
   padding: 1rem;
-  color: #3b4a5f;
+  color: var(--cor-texto-secundario);
 }

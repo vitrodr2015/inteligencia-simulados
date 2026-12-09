@@ -15,8 +15,8 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 0.5rem 0;
-  background: #ffffff;
-  border-bottom: 1px solid #c3ccd8;
+  background: var(--cor-fundo);
+  border-bottom: 1px solid var(--cor-borda-forte);
 }
 
 .progresso {
@@ -60,7 +60,7 @@
 }
 
 .titulo:focus {
-  outline: 3px solid #1b5fbf;
+  outline: 3px solid var(--cor-foco);
   outline-offset: 2px;
 }
 
@@ -72,8 +72,8 @@
 }
 
 .botao {
-  min-height: 2.75rem;
-  min-width: 2.75rem;
+  min-height: var(--alvo-minimo);
+  min-width: var(--alvo-minimo);
   padding: 0.5rem 1rem;
 }
 
@@ -95,8 +95,8 @@
   padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
   padding-left: max(0.75rem, env(safe-area-inset-left));
   padding-right: max(0.75rem, env(safe-area-inset-right));
-  background: #ffffff;
-  border-top: 1px solid #c3ccd8;
+  background: var(--cor-fundo);
+  border-top: 1px solid var(--cor-borda-forte);
 }
 
 .divulgacao {
@@ -108,7 +108,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.75rem;
+  min-height: var(--alvo-minimo);
   cursor: pointer;
 }
 
@@ -120,8 +120,8 @@
   max-height: 60dvh;
   overflow-y: auto;
   padding: 0.75rem;
-  background: #ffffff;
-  border-top: 1px solid #c3ccd8;
+  background: var(--cor-fundo);
+  border-top: 1px solid var(--cor-borda-forte);
   text-align: left;
 }
 
@@ -140,12 +140,12 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 2.75rem;
+  min-height: var(--alvo-minimo);
   padding: 0.25rem;
 }
 
 .itemDoMapa[aria-current='true'] {
-  outline: 3px solid #1b5fbf;
+  outline: 3px solid var(--cor-foco);
 }
 
 .simbolo {
@@ -168,6 +168,6 @@
 .confirmacao {
   margin-top: 1rem;
   padding: 1rem;
-  border: 2px solid #1b5fbf;
+  border: 2px solid var(--cor-foco);
   border-radius: 0.5rem;
 }

@@ -1,0 +1,46 @@
+/* Tokens de design (D290). ÚNICO lugar onde existem cores literais: o resto do CSS usa var(--...). O teste de contraste lê este arquivo
+   e confere os pares de cor da tabela dele (web/src/testes/contraste.test.ts). Acabamento mínimo e neutro, não a identidade visual. */
+:root {
+  /* Cores: sempre em #rrggbb (o teste as lê). */
+  --cor-fundo: #ffffff;
+  --cor-fundo-suave: #f4f6f9;
+  --cor-texto: #111827;
+  --cor-texto-secundario: #3b4a5f;
+  --cor-primaria: #0b1f3a;
+  --cor-sobre-primaria: #ffffff;
+  --cor-link: #0b4fa8;
+  --cor-link-no-cabecalho: #d6e4ff;
+  --cor-borda-forte: #66758a;
+  --cor-foco: #1b5fbf;
+  --cor-foco-no-escuro: #ffd166;
+  --cor-sucesso: #14663a;
+  --cor-erro: #a61b1b;
+  --cor-perigo: #a61b1b;
+  --cor-sobre-perigo: #ffffff;
+  --cor-aviso-fundo: #fff6d6;
+  --cor-aviso-texto: #3a2f00;
+  --cor-aviso-borda: #8a6d00;
+  --cor-desabilitado-fundo: #e6e9ee;
+  --cor-desabilitado-texto: #5b6573;
+
+  /* Espaçamentos, raios e fontes (a pilha é a do sistema: a CSP só permite 'self'). */
+  --espaco-1: 0.25rem;
+  --espaco-2: 0.5rem;
+  --espaco-3: 0.75rem;
+  --espaco-4: 1rem;
+  --espaco-5: 1.5rem;
+  --raio-1: 0.25rem;
+  --raio-2: 0.5rem;
+  --fonte-base: 1rem;
+  --fonte-pequena: 0.875rem;
+  --fonte-grande: 1.125rem;
+  --fonte-familia:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Tamanhos de interface. */
+  --alvo-minimo: 2.75rem; /* 44 px */
+  --anel-largura: 3px;
+  /* Altura reservada para a barra fixa do topo da prova (uma linha mais a do alerta de tempo, que pode quebrar em 360 px / zoom) mais uma folga.
+     Todo título que recebe foco usa isto em scroll-margin-top: o foco rola até logo abaixo da barra, nunca para trás dela. */
+  --altura-barra: 4.5rem;
+}
