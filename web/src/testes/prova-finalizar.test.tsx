@@ -576,6 +576,11 @@ describe('confirmar e a tela final (D263, D264)', () => {
       'href',
       '/',
     );
+    // D280: o link para a revisão, na rota própria (a tela final continua sem gabarito)
+    expect(screen.getByRole('link', { name: textos.resultado.verResultado })).toHaveAttribute(
+      'href',
+      `/tentativas/${ID}/resultado`,
+    );
     // a tela final SUBSTITUI a prova: nem questão, nem alternativa, nem contador
     expect(screen.queryAllByRole('radio')).toHaveLength(0);
     expect(screen.queryByRole('timer')).toBeNull();
@@ -881,6 +886,10 @@ describe('reabrir uma tentativa já encerrada (D266)', () => {
     await esperar(() => temTexto(textos.tentativa.encerrada));
 
     expect(screen.getByRole('link', { name: textos.tentativa.voltar })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: textos.resultado.verResultado })).toHaveAttribute(
+      'href',
+      `/tentativas/${ID}/resultado`,
+    );
     expect(tituloFinal(textos.tentativa.final.tituloFinalizada)).toBeNull();
     expect(temTexto('Nota:')).toBe(false);
     expect(screen.queryAllByRole('radio')).toHaveLength(0);

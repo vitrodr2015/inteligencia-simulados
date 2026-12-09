@@ -1,0 +1,117 @@
+/* Mobile-first: uma coluna, texto de pelo menos 16 px e alvos de toque de pelo menos 44 px. */
+.revisao {
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.filtro {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.legendaDoFiltro {
+  margin: 0 0 0.25rem;
+  font-weight: 700;
+}
+
+.opcao {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.mapaDetalhes {
+  margin: 0.5rem 0 1rem;
+}
+
+.mapa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itemDoMapa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.itemDoMapa[aria-current='true'] {
+  outline: 3px solid #1b5fbf;
+}
+
+.simbolo {
+  font-size: 0.875rem;
+}
+
+.legenda {
+  margin: 0.25rem 0;
+  font-size: 0.875rem;
+}
+
+.questao {
+  margin-top: 1rem;
+}
+
+.titulo {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+.titulo:focus {
+  outline: 3px solid #1b5fbf;
+  outline-offset: 2px;
+}
+
+.estado {
+  margin: 0 0 0.75rem;
+  font-weight: 700;
+}
+
+.alternativas {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.alternativa {
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #c3ccd8;
+  border-radius: 0.5rem;
+}
+
+.letra,
+.marca {
+  font-weight: 700;
+}
+
+.explicacao {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #c3ccd8;
+  background: #f4f6f9;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.botao {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.5rem 1rem;
+}

@@ -491,6 +491,10 @@ describe('erros do envio, tratados por codigo', () => {
 
     expect(await screen.findByText(textos.tentativa.tempoEsgotado)).toBeInTheDocument();
     expect(estadoNaTela()).toContain(textos.tentativa.estado.naoContadaDoTempo);
+    expect(screen.getByRole('link', { name: textos.resultado.verResultado })).toHaveAttribute(
+      'href',
+      `/tentativas/${ID}/resultado`,
+    );
     expect(screen.getAllByRole('radio').every((r) => (r as HTMLInputElement).disabled)).toBe(true);
     expect(screen.getByRole('button', { name: textos.tentativa.deixarEmBranco })).toBeDisabled();
     expect(itemDoMapa('Questão 1, não contada')).toBeInTheDocument();
