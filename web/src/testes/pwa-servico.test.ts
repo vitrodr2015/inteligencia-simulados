@@ -172,3 +172,25 @@ describe('versao disponivel, "Depois" e atualizar', () => {
     expect(m.dependencias.recarregar).not.toHaveBeenCalled();
   });
 });
+
+describe('a instancia real (src/pwa/instancia.ts)', () => {
+  it('deve NAO registrar o service worker fora do build de producao, mesmo com suporte no navegador', async () => {
+    const register = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { register, addEventListener: vi.fn(), controller: null, getRegistration: vi.fn() },
+      configurable: true,
+    });
+    vi.resetModules();
+    try {
+      const { servicoReal } = await import('../pwa/instancia');
+
+      servicoReal.iniciar();
+      await Promise.resolve();
+
+      expect(register).not.toHaveBeenCalled(); // o teste não é o build de produção (import.meta.env.PROD é falso)
+      expect(servicoReal.estado()).toEqual({ disponivel: false, dispensada: false });
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
+});
