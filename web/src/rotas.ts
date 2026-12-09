@@ -10,3 +10,11 @@ export const rotaDoResultado = (tentativaId: string): string =>
 
 /** O modelo da rota do resultado para o roteador (react-router). */
 export const modeloDaRotaDoResultado = 'tentativas/:id/resultado';
+
+export const rotaDoHistorico = (): string => '/historico';
+
+/** O modelo da rota do histórico para o roteador (react-router). */
+export const modeloDaRotaDoHistorico = 'historico';
+
+/** O que a tela do histórico manda no `state` do link, para o resultado oferecer "Voltar para o histórico". */
+export const ESTADO_VINDO_DO_HISTORICO = { de: 'historico' } as const;

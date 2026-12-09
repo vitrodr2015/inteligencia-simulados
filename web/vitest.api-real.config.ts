@@ -9,6 +9,7 @@ export default defineConfig({
       'scripts/verificar-api-real-uma-aba.ts',
       'scripts/verificar-api-real-fila-final.ts',
       'scripts/verificar-api-real-resultado.ts',
+      'scripts/verificar-api-real-historico.ts',
     ],
     setupFiles: ['fake-indexeddb/auto'],
     testTimeout: 60_000,

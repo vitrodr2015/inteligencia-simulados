@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
+import { Link } from 'react-router';
 import { sairDaConta } from '../fila/sairDaConta';
 import { ListaDeProvas } from '../provas/ListaDeProvas';
+import { rotaDoHistorico } from '../rotas';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
 
@@ -41,6 +43,11 @@ export function Painel() {
   return (
     <>
       <h1>{textos.painel.titulo(nome)}</h1>
+      {ehAluno && (
+        <p>
+          <Link to={rotaDoHistorico()}>{textos.historico.linkDoPainel}</Link>
+        </p>
+      )}
       {ehAluno ? <ListaDeProvas /> : <p role="status">{textos.painel.soAlunos}</p>}
       {pergunta === null ? (
         <button type="button" onClick={() => void tentarSair(false)} disabled={saindo}>

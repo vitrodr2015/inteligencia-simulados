@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { chaveDoHistorico } from '../historico/api';
 import { TEMPO_DA_CONFERENCIA_MS } from '../tentativa/ConfirmarFinalizacao';
 import { criarRelogioDoServidor } from '../relogio/relogioDoServidor';
 import { textos } from '../textos';
@@ -161,8 +162,10 @@ async function abaLogada(mundo: Mundo, canal?: string) {
   return aba;
 }
 
-function renderizar(aba: ReturnType<typeof criarAba>) {
-  const consultas = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderizar(
+  aba: ReturnType<typeof criarAba>,
+  consultas = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={consultas}>
       <MemoryRouter initialEntries={[`/tentativas/${ID}`]}>
@@ -197,11 +200,15 @@ const passar = (ms: number) =>
 const contador = () => screen.getByRole('timer');
 
 /** Abre a prova, espera o primeiro GET (a primeira amostra do relógio) e deixa o tique do contador rodar. */
-async function abrir(mundo: Mundo, configurar?: (s: ReturnType<typeof criarServidor>) => void) {
+async function abrir(
+  mundo: Mundo,
+  configurar?: (s: ReturnType<typeof criarServidor>) => void,
+  consultas?: QueryClient,
+) {
   const s = criarServidor(mundo);
   configurar?.(s);
   const aba = await abaLogada(mundo);
-  const tela = renderizar(aba);
+  const tela = renderizar(aba, consultas);
   await esperar(() => temTitulo(1) && mundo.relogio.amostras().length > 0);
   await passar(250);
   return { s, aba, tela };
@@ -547,6 +554,27 @@ describe('confirmar e a tela final (D263, D264)', () => {
     expect(s.estado.puts).toBe(2); // o não confirmado foi reenviado ao finalizar
     expect(s.estado.ordem.filter((o) => o !== 'GET').slice(-2)).toEqual(['PUT', 'FINALIZAR']); // enviar e SÓ DEPOIS finalizar
     expect(s.estado.finalizacoes).toBe(1);
+  });
+
+  it('deve invalidar o historico (sem busca-lo) quando o finalizar da certo, e nao antes', async () => {
+    const mundo = criarMundo();
+    const consultas = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const chave = chaveDoHistorico(USUARIO_FICTICIO.id);
+    consultas.setQueryData(chave, { pages: [], pageParams: [] }); // o histórico já esteve aberto: está no cache
+    const { s } = await abrir(
+      mundo,
+      (srv) => {
+        srv.estado.aoFinalizar = () => srv.comData(corpoCompleto('FINALIZADA'));
+      },
+      consultas,
+    );
+    await abrirConfirmacao(s);
+    expect(consultas.getQueryState(chave)?.isInvalidated).toBe(false);
+
+    fireEvent.click(botao(textos.tentativa.finalizar.confirmar));
+    await esperar(() => tituloFinal(textos.tentativa.final.tituloFinalizada) !== null);
+
+    expect(consultas.getQueryState(chave)?.isInvalidated).toBe(true);
   });
 
   it('deve mostrar "Prova enviada" com a nota, o total e a contagem, e nada mais, no 200 FINALIZADA', async () => {
