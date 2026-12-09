@@ -11,6 +11,23 @@ const fontes = import.meta.glob(
   },
 ) as Record<string, string>;
 
+/** O index.html (fora de src/): a guarda confere que a página não tem nada inline (a CSP não usa nonce). */
+const indice = import.meta.glob('/index.html', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+/** Defeitos do HTML que a CSP bloquearia: script sem src, estilo inline e atributo de evento. */
+function arquivosComInline(html: string): string[] {
+  const achados: string[] = [];
+  if (/<script\b(?![^>]*\bsrc\s*=)[^>]*>/i.test(html)) achados.push('script inline');
+  if (/<style\b/i.test(html)) achados.push('estilo inline');
+  if (/<[a-z][^>]*\son[a-z]+\s*=/i.test(html)) achados.push('atributo de evento');
+  if (/<[a-z][^>]*\sstyle\s*=/i.test(html)) achados.push('atributo style');
+  return achados;
+}
+
 /** O caminho da API do resultado: "/resultado" NÃO seguido de letra e NÃO precedido de ponto (nomes como ./resultadoDoEnvio e a pasta ./resultado/ de uma importação não contam). */
 const caminhoDoResultado = new RegExp(String.raw`(?<!\.)/resultado(?![A-Za-z0-9_])`);
 
@@ -329,5 +346,79 @@ describe('guarda das regras do front', () => {
       expect(daPasta.length, pasta).toBeGreaterThan(3);
     }
     expect(Object.keys(fontes)).toContain('/src/historico/TelaDoHistorico.tsx'); // um .tsx de verdade, que a regra dos textos varre
+  });
+
+  // ---- Fatia 7a (D284 e D285): CSP, cabeçalhos e index.html ----
+
+  it('deve o index.html nao ter script inline, estilo inline, atributo de evento nem meta de CSP (a politica so vale por cabecalho)', () => {
+    const html = indice['/index.html'] ?? '';
+    expect(html).toContain('<div id="raiz">'); // a guarda não pode passar por não ler o arquivo
+
+    expect(arquivosComInline(html)).toEqual([]);
+    expect(/<meta[^>]+http-equiv/i.test(html)).toBe(false);
+    // a própria regra: pega os defeitos de verdade
+    expect(arquivosComInline('<script>x()</script>')).not.toEqual([]);
+    expect(arquivosComInline('<script type="module">x()</script>')).not.toEqual([]);
+    expect(arquivosComInline('<style>a{}</style>')).not.toEqual([]);
+    expect(arquivosComInline('<a onclick="x()">')).not.toEqual([]);
+    expect(arquivosComInline('<script type="module" src="/a.js"></script>')).toEqual([]);
+  });
+
+  it('deve nada em src/ escrever cabecalho de seguranca a mao (so web/seguranca/ os conhece)', () => {
+    const termos = [
+      'Content-Security-' + 'Policy',
+      'X-Frame-' + 'Options',
+      'Strict-Transport-' + 'Security',
+      'Permissions-' + 'Policy',
+      'Cross-Origin-Opener-' + 'Policy',
+      'X-Content-Type-' + 'Options',
+    ];
+    const achados = Object.entries(fontes)
+      .filter(([arquivo]) => !arquivo.startsWith('/src/testes/'))
+      .filter(([, texto]) => termos.some((termo) => texto.includes(termo)))
+      .map(([arquivo]) => arquivo);
+
+    expect(achados).toEqual([]);
+  });
+
+  it('deve a politica CSP existir num lugar so: a funcao de web/seguranca/politicaCsp.ts', () => {
+    const doNode = import.meta.glob(
+      ['/seguranca/**/*.ts', '/pwa/**/*.ts', '/scripts/**/*.mjs', '/vite.config.ts'],
+      { query: '?raw', import: 'default', eager: true },
+    ) as Record<string, string>;
+    const semTestes = Object.fromEntries(
+      Object.entries(fontes).filter(([arquivo]) => !arquivo.startsWith('/src/testes/')),
+    );
+    const todos = { ...semTestes, ...doNode };
+    const achados = Object.entries(todos)
+      .filter(([, texto]) => texto.includes('default-' + 'src'))
+      .map(([arquivo]) => arquivo);
+
+    expect(Object.keys(doNode)).toContain('/seguranca/politicaCsp.ts');
+    expect(Object.keys(doNode)).toContain('/pwa/conferirDist.ts');
+    expect(achados).toEqual(['/seguranca/politicaCsp.ts']);
+  });
+
+  it('deve nenhum codigo de web/seguranca/ e web/pwa/ chamar a API, ler resultado, historico, fila nem tempoGastoMs', () => {
+    const doNode = import.meta.glob(['/seguranca/**/*.ts', '/pwa/**/*.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+    const proibidos = [
+      /\/api\/v1/,
+      /\bfetch\s*\(/,
+      /\bindexedDB\b/,
+      /from\s+['"].*\/src\//,
+      /\btempoGastoMs\b/,
+    ];
+
+    expect(Object.keys(doNode).length).toBeGreaterThan(5);
+    for (const [arquivo, texto] of Object.entries(doNode)) {
+      for (const proibido of proibidos) {
+        // a conferência do dist CITA tempoGastoMs partido em pedaços; o termo inteiro nunca aparece por extenso
+        expect(proibido.test(texto), `${arquivo} ${String(proibido)}`).toBe(false);
+      }
+    }
   });
 });
