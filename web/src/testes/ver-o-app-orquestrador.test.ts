@@ -32,6 +32,8 @@ function criarMundo(falhas: Falhas = {}) {
   const saida = { progresso: [] as string[], aviso: [] as string[], resultado: [] as string[][] };
   const ambientes: { nome: string; ambiente: Record<string, string> }[] = [];
   let estadoGravado: Estado | null = null;
+  /** TODAS as gravações do estado, em ordem (o que iria para o arquivo): nenhuma pode ter segredo, nem de passagem. */
+  const gravacoesDoEstado: string[] = [];
   const vivos = new Set<number>();
   let proximoPid = 1000;
   const conteineres = new Set<string>();
@@ -117,6 +119,7 @@ function criarMundo(falhas: Falhas = {}) {
     estado: {
       ler: () => estadoGravado,
       gravar(estado) {
+        gravacoesDoEstado.push(JSON.stringify(estado));
         estadoGravado = { ...estado };
       },
       apagar() {
@@ -140,6 +143,7 @@ function criarMundo(falhas: Falhas = {}) {
     conteineres,
     donosDasPortas,
     portasOcupadas,
+    gravacoesDoEstado,
     estado: () => estadoGravado,
     tentativasCriadas: () => tentativasCriadas,
     tudoQueFoiDito: () =>
@@ -204,7 +208,9 @@ describe('subir', () => {
 
     await subir(m.d, lerOpcoes([]));
 
-    const texto = JSON.stringify(m.estado());
+    // O estado FINAL e CADA gravação (também as de passagem, que depois são sobrescritas): nenhuma leva segredo.
+    const texto = [JSON.stringify(m.estado()), ...m.gravacoesDoEstado].join('\n');
+    expect(m.gravacoesDoEstado.length).toBeGreaterThanOrEqual(3);
     for (const segredo of Object.values(m.segredos)) expect(texto).not.toContain(segredo);
     expect(m.estado()).toMatchObject({
       versao: 1,
