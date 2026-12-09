@@ -257,9 +257,11 @@ describe('a segunda aba da mesma prova', () => {
     await waitFor(() => expect(s.puts).toContain(`${Q1}:{"alternativa":"C"}`)); // o pendente do disco foi retomado
     expect(segunda.na.getByRole('radio', { name: /^C\) / })).toBeChecked();
     // TROCADO NA 5c (decisão 1 da 5b): enquanto carrega o foco está no h1; DEPOIS de carregar vai UMA vez para o título da questão.
-    expect(
-      segunda.na.getByRole('heading', { level: 2, name: textos.tentativa.tituloDaQuestao(1, 2) }),
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        segunda.na.getByRole('heading', { level: 2, name: textos.tentativa.tituloDaQuestao(1, 2) }),
+      ).toHaveFocus(),
+    ); // o foco vem de um efeito depois de carregar
     expect(locks.donos()).toEqual([NOME_DO_LOCK]); // a segunda é a dona agora
   });
 
