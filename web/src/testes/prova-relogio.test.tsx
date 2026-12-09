@@ -434,6 +434,10 @@ describe('a sequência do 0:00 (nunca finalizar no escuro)', () => {
     await esperar(() => temTexto(textos.tentativa.fim.terminou));
 
     expect(s.estado.finalizacoes).toBe(0);
+    expect(screen.getByRole('link', { name: textos.resultado.verResultado })).toHaveAttribute(
+      'href',
+      `/tentativas/${ID}/resultado`,
+    );
     expect(radios().every((r) => r.disabled)).toBe(true);
     expect(screen.getByRole('link', { name: textos.tentativa.voltar })).toHaveAttribute(
       'href',

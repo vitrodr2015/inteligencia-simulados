@@ -5,6 +5,7 @@ import { ErroDaApi } from '../api/erro';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { mensagemGeral } from '../paginas/mensagens';
 import { buscarTentativa, chaveDaTentativa } from '../provas/api';
+import { rotaDoResultado } from '../rotas';
 import type { FilaPersistente } from '../fila/filaPersistente';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
@@ -268,6 +269,9 @@ function ProvaDaTentativa({
       <>
         <h1>{textos.tentativa.titulo}</h1>
         <p role="status">{textos.tentativa.encerrada}</p>
+        <p>
+          <Link to={rotaDoResultado(id)}>{textos.resultado.verResultado}</Link>
+        </p>
         {naoEnviadas.length > 0 && <p role="status">{textos.tentativa.naoEnviadas(naoEnviadas)}</p>}
         {voltar}
       </>
@@ -284,6 +288,7 @@ function ProvaDaTentativa({
       );
     return (
       <TelaFinal
+        tentativaId={id}
         motivo={final.resultado.motivo}
         nota={final.resultado.nota}
         naoContadas={naoContadas}

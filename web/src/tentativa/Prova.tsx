@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { Link } from 'react-router';
+import { rotaDoResultado } from '../rotas';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { Alternativas } from '../questao/Alternativas';
 import { Enunciado } from '../questao/Enunciado';
@@ -254,6 +255,7 @@ export function Prova({
               ? textos.tentativa.fim.terminouDoAluno
               : textos.tentativa.fim.terminou}
           </p>
+          <Link to={rotaDoResultado(tentativa.id)}>{textos.resultado.verResultado}</Link>{' '}
           <Link to="/">{textos.tentativa.voltar}</Link>
         </div>
       )}
@@ -285,7 +287,8 @@ export function Prova({
         <p role="alert" className={estilos.aviso}>
           {encerramento.motivo === 'EXPIRADA'
             ? textos.tentativa.tempoEsgotado
-            : textos.tentativa.encerrada}
+            : textos.tentativa.encerrada}{' '}
+          <Link to={rotaDoResultado(tentativa.id)}>{textos.resultado.verResultado}</Link>
         </p>
       )}
       {questaoSumiu && (

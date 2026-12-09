@@ -414,8 +414,15 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **Regras:** a perda de sessão por expiração NUNCA apaga; só a aba dona apaga o de uma tentativa; validade e conta diferente são globais; a segunda aba nunca apaga. O GET relido depois de a própria fila encerrar não apaga o que ela gravou (só o que veio do disco).
 - **5b ajustada:** foco no h1 enquanto carrega e, depois, UMA vez no título da questão; título "Prova aberta em outra aba"; o aviso de assumir some se a tentativa já terminou.
 - **Ajuste D276 (texto do logout):** o botão da pergunta passou de "Sair e perder" para "Sair e perder as respostas" (mesmo comportamento; vale para toda tela que use `sairDaConta`).
-- **A fila offline está COMPLETA.** A rota continua NÃO pronta para alunos reais: faltam o resultado com gabarito e o histórico (6), PWA e CSP (7), o navegador real e os celulares (8), o texto alternativo das imagens e LGPD/menores.
+- **A fila offline está COMPLETA.** A rota continua NÃO pronta para alunos reais: faltam o histórico (6b), PWA e CSP (7), o navegador real e os celulares (8), o texto alternativo das imagens e LGPD/menores.
 - **Critério para a fatia 8 (navegador real):** aba dona congelada ou descartada pelo navegador, `online`/`offline` reais (e o `navigator.onLine` que mente), `pagehide` real, IndexedDB real e cota, bfcache, **o StrictMode e a limpeza ao sair da tela final no navegador real (sem StrictMode em produção)**, foco e leitor de tela de verdade.
+
+### Sprint 4, fatia 6a (o resultado com gabarito), branch `feat/web-resultado`
+
+- **O que entrou:** `web/src/resultado/` (api, `paraResultado` com a lista branca, a junção pelo `questaoId`, o filtro, `resultadoDaBusca`, a tela e a revisão), `web/src/rotas.ts`, a rota `/tentativas/:id/resultado`, os links "Ver resultado" (tela final, "Esta tentativa já terminou" e os avisos de encerrada da prova), a guarda reescrita como lista FECHADA de permitidos (D277 a D281) e a explicação em 2 questões da semente fictícia. O backend (`etec/`) não mudou.
+- **Descoberta da verificação real (conforme o contrato, D210):** o resultado de uma tentativa que passou do prazo mas está DENTRO da tolerância de envio (3 s) ainda responde 409 TENTATIVA_EM_ANDAMENTO; só depois da tolerância o próprio pedido a expira. A tela trata o 409 como "ainda não terminou", com o link para a prova.
+- **Guarda:** a regex do caminho `/resultado` passou a ignorar o que vem depois de um ponto (`./resultado/...` é importação da pasta, não a rota da API); a rota do front `tentativas/:id/resultado` mora em `rotas.ts` (`modeloDaRotaDoResultado`).
+- **Fora desta fatia (6b):** `/historico`, links no cabeçalho e no Painel, "Retomar" por status, invalidação do histórico. O `total` do `TentativaResumoResponse` existe no esquema (conferido no plano), então a 6b não precisa de mudança no backend.
 
 ## Pendências
 

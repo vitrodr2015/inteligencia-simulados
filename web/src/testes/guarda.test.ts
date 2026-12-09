@@ -11,8 +11,40 @@ const fontes = import.meta.glob(
   },
 ) as Record<string, string>;
 
-/** O caminho da API do resultado: "/resultado" NÃO seguido de letra (nomes como ./resultadoDoEnvio não contam). */
-const caminhoDoResultado = new RegExp(String.raw`/resultado(?![A-Za-z0-9_])`);
+/** O caminho da API do resultado: "/resultado" NÃO seguido de letra e NÃO precedido de ponto (nomes como ./resultadoDoEnvio e a pasta ./resultado/ de uma importação não contam). */
+const caminhoDoResultado = new RegExp(String.raw`(?<!\.)/resultado(?![A-Za-z0-9_])`);
+
+/** Os tipos do resultado. */
+const TIPOS_DO_RESULTADO = ['ResultadoResponse', 'ItemDoResultadoResponse'];
+
+/**
+ * A lista FECHADA de onde o gabarito pode existir (D277): a pasta do resultado, os caminhos das telas do front, o esquema gerado e os
+ * testes. NÃO é uma exceção solta: qualquer outro arquivo de web/src que tenha o caminho da API do resultado ou os tipos do
+ * resultado é apontado.
+ */
+const PERMITIDOS_DO_RESULTADO: readonly string[] = [
+  '/src/resultado/',
+  '/src/rotas.ts',
+  '/src/api/schema.d.ts',
+  '/src/testes/',
+];
+
+const estaPermitido = (arquivo: string, permitidos: readonly string[]) =>
+  permitidos.some((p) => (p.endsWith('/') ? arquivo.startsWith(p) : arquivo === p));
+
+/** Função PURA: os arquivos com o caminho /resultado ou os tipos do resultado que NÃO estão na lista de permitidos. */
+function arquivosComResultadoForaDoPermitido(
+  arquivos: Record<string, string>,
+  permitidos: readonly string[],
+): string[] {
+  return Object.entries(arquivos)
+    .filter(([arquivo]) => !estaPermitido(arquivo, permitidos))
+    .filter(
+      ([, texto]) =>
+        caminhoDoResultado.test(texto) || TIPOS_DO_RESULTADO.some((termo) => texto.includes(termo)),
+    )
+    .map(([arquivo]) => arquivo);
+}
 
 const PROIBIDOS: Record<string, string> = {
   html: 'dangerously' + 'SetInnerHTML',
@@ -59,6 +91,8 @@ describe('guarda das regras do front', () => {
       "import { resultadoDoFinalizar } from './resultadoDoEnvio'",
       'const resultadoFinal = 1; // ResultadoFinal',
       "'/api/v1/tentativas/{id}/finalizar'",
+      "import { Resultado } from './resultado/Resultado';",
+      "import { x } from '../resultado/api';",
     ];
 
     for (const texto of deveriaPegar) expect(caminhoDoResultado.test(texto), texto).toBe(true);
@@ -107,26 +141,86 @@ describe('guarda das regras do front', () => {
     expect(achados).toEqual([]);
   });
 
-  it('deve nada sob a tela da prova importar o tipo do resultado nem chamar /resultado (o gabarito so sai la, na fatia 6)', () => {
-    const daProva = Object.entries(fontes).filter(
-      ([arquivo]) =>
-        arquivo.startsWith('/src/questao/') ||
-        arquivo.startsWith('/src/texto/') ||
-        arquivo.startsWith('/src/tentativa/') ||
-        arquivo === '/src/paginas/Tentativa.tsx',
-    );
-    expect(daProva.length).toBeGreaterThan(8); // a guarda não pode passar por não ver nada
+  it('deve o gabarito existir SO nas pastas permitidas (lista fechada: resultado/, rotas.ts, o esquema gerado e os testes)', () => {
+    const achados = arquivosComResultadoForaDoPermitido(fontes, PERMITIDOS_DO_RESULTADO);
 
-    // O caminho da API ("/resultado" não seguido de letra: nomes como ./resultadoDoEnvio não contam) e os tipos do resultado.
-    const tipos = ['ResultadoResponse', 'ItemDoResultadoResponse'];
-    const achados = daProva
-      .filter(
-        ([, texto]) =>
-          caminhoDoResultado.test(texto) || tipos.some((termo) => texto.includes(termo)),
-      )
+    expect(Object.keys(fontes).length).toBeGreaterThan(40); // a guarda varre TODO o web/src e não pode passar por não ver nada
+    expect(achados).toEqual([]);
+  });
+
+  it('deve a guarda APONTAR um arquivo falso com a chamada ou os tipos do resultado em tentativa/, fila/, questao/ e nas outras pastas', () => {
+    const chamada = "api.GET('/api/v1/tentativas/{id}/resultado', {})";
+    const tipo = "import type { ResultadoResponse } from '../api/schema';";
+    const itens = "type Item = components['schemas']['ItemDoResultadoResponse'];";
+    const falsas: Record<string, string> = {
+      '/src/tentativa/Falso.ts': chamada,
+      '/src/fila/Falso.ts': tipo,
+      '/src/questao/Falso.tsx': itens,
+      '/src/paginas/Falso.tsx': chamada,
+      '/src/provas/Falso.ts': tipo,
+      '/src/auth/Falso.ts': itens,
+      '/src/textos.ts': chamada,
+      '/src/resultadoFalso/Fora.ts': chamada, // nome parecido NÃO é a pasta permitida
+      '/src/resultado/Dentro.ts': chamada + tipo + itens, // permitido
+      '/src/rotas.ts': 'export const r = (id: string) => `/tentativas/${id}/resultado`;', // permitido
+      '/src/testes/algum.test.ts': chamada + tipo, // permitido
+      '/src/tentativa/Limpo.ts':
+        "import { resultadoDoEnvio } from './resultadoDoEnvio'; // resultadoDaBusca",
+    };
+
+    expect(arquivosComResultadoForaDoPermitido(falsas, PERMITIDOS_DO_RESULTADO).sort()).toEqual(
+      [
+        '/src/auth/Falso.ts',
+        '/src/fila/Falso.ts',
+        '/src/paginas/Falso.tsx',
+        '/src/provas/Falso.ts',
+        '/src/questao/Falso.tsx',
+        '/src/resultadoFalso/Fora.ts',
+        '/src/tentativa/Falso.ts',
+        '/src/textos.ts',
+      ].sort(),
+    );
+  });
+
+  it('deve so src/resultado/api.ts chamar a API do resultado (se ninguem chamar, a guarda esta cega)', () => {
+    const chamaAApi = new RegExp(String.raw`/api/v1/tentativas/\{id\}/resultado`);
+    const achados = Object.entries(fontes)
+      .filter(([arquivo]) => !arquivo.startsWith('/src/testes/'))
+      .filter(([, texto]) => chamaAApi.test(texto))
       .map(([arquivo]) => arquivo);
 
-    expect(achados).toEqual([]);
+    expect(Object.keys(fontes).some((arquivo) => arquivo.startsWith('/src/resultado/'))).toBe(true);
+    expect(achados).toEqual(['/src/resultado/api.ts']);
+  });
+
+  it('deve src/rotas.ts so montar caminhos do front (sem /api/, fetch, api. nem importacao)', () => {
+    const texto = fontes['/src/rotas.ts'] ?? '';
+    expect(texto).not.toBe('');
+    const sinais = [new RegExp('/api' + '/'), /\bfetch\b/, /\bapi\./, /^\s*import\b/m, /\bGET\b/];
+    for (const sinal of sinais) expect(sinal.test(texto), String(sinal)).toBe(false);
+  });
+
+  it('deve o resultado nunca depender da fila nem da tela da prova, e nunca ir para o disco (so memoria do React Query)', () => {
+    const doResultado = Object.entries(fontes).filter(([arquivo]) =>
+      arquivo.startsWith('/src/resultado/'),
+    );
+    expect(doResultado.length).toBeGreaterThan(4);
+    const dependencias = [
+      /from\s+['"]\.\.\/fila[/'"]/,
+      /from\s+['"]\.\.\/tentativa[/'"]/,
+      /from\s+['"]\.\.\/sessao\/armazenamento/,
+      /\bindexedDB\b/,
+      /from\s+['"]idb['"]/,
+      /\bnavigator\.locks\b/,
+      /\bcaches\b\s*\./,
+      /\btempoGastoMs\b/,
+    ];
+
+    for (const [arquivo, texto] of doResultado) {
+      for (const dependencia of dependencias) {
+        expect(dependencia.test(texto), `${arquivo} ${String(dependencia)}`).toBe(false);
+      }
+    }
   });
 
   it('deve nao existir console.* no codigo-fonte do app (nada que receba token ou senha vai ao console)', () => {

@@ -42,16 +42,33 @@ const QUESTOES: ReadonlyArray<{
   enunciado: string;
   opcoes: readonly [string, string, string, string, string];
   gabarito: (typeof LETRAS)[number];
+  /** A explicação (opcional): só as seis marcas do contrato. Duas das cinco questões a têm; as outras não (explicação nula). */
+  explicacao?: string;
 }> = [
-  { enunciado: 'Quanto é <b>2 + 3</b>?', opcoes: ['4', '5', '6', '7', '8'], gabarito: 'B' },
+  {
+    enunciado: 'Quanto é <b>2 + 3</b>?',
+    opcoes: ['4', '5', '6', '7', '8'],
+    gabarito: 'B',
+    explicacao: 'Somar 2 e 3 dá <b>5</b>.<br>A letra B é a certa.',
+  },
   { enunciado: 'Quanto é 10 − 4?', opcoes: ['5', '7', '6', '8', '4'], gabarito: 'C' },
-  { enunciado: 'Quanto é 3 × 4?', opcoes: ['12', '7', '10', '14', '9'], gabarito: 'A' },
+  {
+    enunciado: 'Quanto é 3 × 4?',
+    opcoes: ['12', '7', '10', '14', '9'],
+    gabarito: 'A',
+    explicacao: 'Três vezes quatro é doze.',
+  },
   { enunciado: 'Quanto é 20 ÷ 5?', opcoes: ['2', '3', '5', '4', '6'], gabarito: 'D' },
   { enunciado: 'Qual destes números é par?', opcoes: ['3', '5', '7', '9', '8'], gabarito: 'E' },
 ];
 
 /** O gabarito CONHECIDO da semente, na ordem das questões (letras). Serve para calcular o esperado sem usar a rota do resultado. */
 export const GABARITO_DA_SEMENTE: readonly string[] = QUESTOES.map((q) => q.gabarito);
+
+/** A explicação CONHECIDA da semente, na ordem das questões (null onde não há). Serve para conferir a explicação do resultado. */
+export const EXPLICACOES_DA_SEMENTE: readonly (string | null)[] = QUESTOES.map(
+  (q) => q.explicacao ?? null,
+);
 
 function exigir(nome: string): string {
   const valor = process.env[nome];
@@ -153,6 +170,7 @@ export async function semear(
             numero: indice + 1,
             subtopicoId: subtopico.id,
             enunciado: questao.enunciado,
+            ...(questao.explicacao === undefined ? {} : { explicacao: questao.explicacao }),
             alternativas,
             dificuldade: 'FACIL',
           },

@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
+import { rotaDoResultado } from '../rotas';
 import { textos } from '../textos';
 import type { MotivoDeEncerramento, NotaDaTentativa } from './resultadoDoEnvio';
 
 interface Propriedades {
+  /** O id da tentativa, para o link "Ver resultado" (a revisão tem a sua própria rota, D280). */
+  tentativaId: string;
   /** O que o servidor disse (o `status` do corpo): nunca presumido. */
   motivo: MotivoDeEncerramento | null;
   /** null: o servidor não trouxe números válidos; a tela é NEUTRA (D267). */
@@ -16,7 +19,7 @@ interface Propriedades {
  * A tela final (D263): substitui a prova. Mostra SÓ a lista branca do finalizar (nota, total, acertos, erros, em branco) como a API
  * entrega, sem calcular nada. Nunca mostra gabarito, itens nem "certa/errada": isso é da fatia 6, que tem a sua própria rota.
  */
-export function TelaFinal({ motivo, nota, naoContadas }: Propriedades) {
+export function TelaFinal({ tentativaId, motivo, nota, naoContadas }: Propriedades) {
   const tituloRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     tituloRef.current?.focus();
@@ -46,6 +49,9 @@ export function TelaFinal({ motivo, nota, naoContadas }: Propriedades) {
       {naoContadas.length > 0 && (
         <p>{t.final.naoContadas(naoContadas.length, t.lista(naoContadas))}</p>
       )}
+      <p>
+        <Link to={rotaDoResultado(tentativaId)}>{textos.resultado.verResultado}</Link>
+      </p>
       <p>
         <Link to="/">{t.voltar}</Link>
       </p>

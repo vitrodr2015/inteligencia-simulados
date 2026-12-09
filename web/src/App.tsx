@@ -8,7 +8,9 @@ import { Inicio } from './paginas/Inicio';
 import { NaoEncontrada } from './paginas/NaoEncontrada';
 import { Painel } from './paginas/Painel';
 import { Tentativa } from './paginas/Tentativa';
+import { Resultado } from './resultado/Resultado';
 import type { Gerente } from './sessao/gerente';
+import { modeloDaRotaDoResultado } from './rotas';
 import { obterGerente } from './sessao/instancia';
 
 /** `gerente` só é passado nos testes; no app vale o da aba. */
@@ -20,6 +22,7 @@ export function App({ gerente }: { gerente?: Gerente }) {
           <Route element={<RotaProtegida />}>
             <Route index element={<Painel />} />
             <Route path="tentativas/:id" element={<Tentativa />} />
+            <Route path={modeloDaRotaDoResultado} element={<Resultado />} />
           </Route>
           <Route element={<RotaPublica />}>
             <Route path="entrar" element={<Entrar />} />
