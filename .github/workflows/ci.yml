@@ -118,6 +118,13 @@ jobs:
         working-directory: web
         run: npm ci
 
+      # Só as dependências de PRODUÇÃO (as que vão no app). Os avisos moderados de glob e minimatch vêm do workbox-build (devDependency,
+      # só roda no build) e não aparecem aqui; rever o workbox-build quando sair versão corrigida.
+      - name: Auditar dependências de produção (npm audit, nível moderate)
+        if: steps.mudou.outputs.mudou == 'true'
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=moderate
+
       - name: Verificar (api:check, formatar, lint, tipos, testes, build)
         if: steps.mudou.outputs.mudou == 'true'
         working-directory: web

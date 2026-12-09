@@ -5,3 +5,6 @@ dist
 .env.*
 !.env.example
 *.tsbuildinfo
+
+# O ambiente de teste local (npm run ver-o-app): ids de processo, logs e o build. Nada disso vai para o repositório.
+.ver-o-app/

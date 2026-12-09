@@ -501,4 +501,132 @@ describe('guarda das regras do front', () => {
     expect(texto.match(/api/g)).toHaveLength(1); // a única menção (fora de comentários) é o padrão que nega /api
     expect(texto).not.toMatch(/runtimeCaching|skipWaiting:\s*true|clientsClaim:\s*true/);
   });
+
+  // ---- Fatia 8a (D289): ambiente de teste local, segredos e documentos ----
+
+  const doAmbiente = () =>
+    import.meta.glob(['/ferramentas/*.ts', '/scripts/ver-o-app.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+
+  it('deve nenhum arquivo versionado de texto conter segredo, senha gerada, chave privada ou valor literal de variavel secreta', () => {
+    const doNode = import.meta.glob(
+      [
+        '/ferramentas/*.ts',
+        '/scripts/*.{ts,mjs}',
+        '/e2e/*.ts',
+        '/*.md',
+        '/docs/*.md',
+        '/seguranca/*.ts',
+        '/pwa/*.ts',
+        '/vite.config.ts',
+        '/index.html',
+      ],
+      { query: '?raw', import: 'default', eager: true },
+    ) as Record<string, string>;
+    const semTestes = Object.fromEntries(
+      Object.entries(fontes).filter(([arquivo]) => !arquivo.startsWith('/src/testes/')),
+    );
+    const todos = { ...semTestes, ...doNode };
+    const sinais: [string, RegExp][] = [
+      ['senha gerada (Aa1-...)', /Aa1-[0-9a-f]{8,}/],
+      ['chave privada', /-----BEGIN/],
+      [
+        'valor literal de variavel secreta',
+        /(JWT_SECRET|DB_PASSWORD|ADMIN_SENHA|MYSQL_ROOT_PASSWORD|MYSQL_PWD)\s*(:\s*['"`][A-Za-z0-9+/_-]{12,}['"`]|=\s*(?=[A-Za-z+/_-]*\d)[A-Za-z0-9+/_-]{16,})/,
+      ],
+      ['sequencia hexadecimal longa (parece segredo)', /\b[0-9a-f]{32,}\b/],
+    ];
+
+    expect(Object.keys(todos).length).toBeGreaterThan(60); // a guarda não pode passar por não ver nada
+    for (const [arquivo, texto] of Object.entries(todos)) {
+      for (const [nome, sinal] of sinais)
+        expect(sinal.test(texto), `${arquivo}: ${nome}`).toBe(false);
+    }
+    // a própria regra: pega o que deve pegar
+    expect(sinais[0]?.[1].test('Aa1-0123456789abcdef')).toBe(true);
+    expect(sinais[2]?.[1].test('JWT_SECRET=abcdef0123456789')).toBe(true);
+    expect(sinais[2]?.[1].test("JWT_SECRET: 'abcdefghijklmnop'")).toBe(true);
+    expect(sinais[2]?.[1].test('JWT_SECRET: segredos.segredoJwt')).toBe(false);
+  });
+
+  it('deve o ambiente de teste (ferramentas/ e o script) nao importar o app, nao chamar /resultado nem usar console', () => {
+    const arquivos = doAmbiente();
+
+    expect(Object.keys(arquivos)).toEqual(
+      expect.arrayContaining([
+        '/ferramentas/orquestrador.ts',
+        '/ferramentas/segredos.ts',
+        '/ferramentas/real.ts',
+        '/scripts/ver-o-app.ts',
+      ]),
+    );
+    for (const [arquivo, texto] of Object.entries(arquivos)) {
+      expect(/from\s+['"]\.\.\/src\//.test(texto), `${arquivo} importa src/`).toBe(false);
+      expect(caminhoDoResultado.test(texto), `${arquivo} cita /resultado`).toBe(false);
+      expect(/\bconsole\s*\./.test(texto), `${arquivo} usa console`).toBe(false);
+      expect(/\btempoGastoMs\b/.test(texto), `${arquivo} cita tempoGastoMs`).toBe(false);
+    }
+  });
+
+  it('deve so o estado ser gravado em arquivo pelo ambiente de teste, e os segredos so irem por variavel de ambiente (nunca na linha de comando)', () => {
+    const arquivos = doAmbiente();
+    const gravacoes = Object.entries(arquivos).flatMap(([arquivo, texto]) =>
+      [
+        ...texto.matchAll(
+          /\b(writeFileSync|appendFileSync|createWriteStream|writeFile)\s*\(([^\n]*)/g,
+        ),
+      ].map((m) => `${arquivo}: ${m[2]}`),
+    );
+
+    expect(gravacoes).toHaveLength(1);
+    expect(gravacoes[0]).toMatch(/real\.ts: arquivoDeEstado, JSON\.stringify\(estado/);
+    for (const [arquivo, texto] of Object.entries(arquivos)) {
+      // um segredo junto de "NOME=" numa string seria um segredo na linha de comando
+      expect(
+        /(PASSWORD|SECRET|SENHA|PWD)=(\$\{|['"`][^'"`]+['"`])/.test(texto),
+        `${arquivo}: segredo em argumento`,
+      ).toBe(false);
+    }
+  });
+
+  it('deve o guia e o roteiro existirem, com os temas obrigatorios e a secao do que NAO esta pronto para alunos reais', () => {
+    const docs = import.meta.glob(['/COMO-VER-O-APP.md', '/docs/roteiro-fatia8.md'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+    const guia = docs['/COMO-VER-O-APP.md'] ?? '';
+    const roteiro = docs['/docs/roteiro-fatia8.md'] ?? '';
+
+    expect(guia).toContain('npm run ver-o-app:parar');
+    expect(guia).toContain('adb reverse');
+    expect(guia).not.toMatch(/Aa1-[0-9a-f]{8,}/);
+    expect((roteiro.match(/^### \d+\./gm) ?? []).length).toBeGreaterThanOrEqual(30);
+    for (const tema of [
+      'Cadastro',
+      'Logout',
+      'Sem conexão no meio da prova',
+      'Duas abas na mesma prova',
+      'Botão Voltar depois do logout',
+      'Service worker registrado',
+      'Instalar o app',
+      'Atualização com duas abas',
+      'Console sem violação',
+      'Só com o teclado',
+      '360 px',
+      'Zoom de 200%',
+      'Leitor de tela',
+      'adb reverse',
+      'iPhone',
+      '--tentativas=45',
+    ]) {
+      expect(roteiro, tema).toContain(tema);
+    }
+    expect(roteiro).toContain('O que NÃO está pronto para alunos reais');
+    for (const pendencia of ['Texto alternativo', 'LGPD', 'HTTPS', 'ícones'])
+      expect(roteiro, pendencia).toContain(pendencia);
+  });
 });

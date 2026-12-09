@@ -22,7 +22,9 @@
     "e2e",
     "seguranca",
     "pwa",
+    "ferramentas",
     "scripts/verificar-api-real.ts",
+    "scripts/ver-o-app.ts",
     "vite.config.ts",
     "vitest.api-real.config.ts"
   ]
