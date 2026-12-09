@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, preview, type PreviewServer } from 'vite';
@@ -15,6 +15,7 @@ import { criarCanal } from '../src/sessao/canal';
 import { criarGerente } from '../src/sessao/gerente';
 import { enviarFinalizar } from '../src/tentativa/envio';
 import { conferirDist } from '../pwa/conferirDist';
+import { NEGADOS_NO_FALLBACK } from '../pwa/configuracaoDoSw';
 import { cabecalhosDeSeguranca, cacheDoCaminho } from '../seguranca/cabecalhos';
 import { lerConfiguracaoDeSeguranca } from '../seguranca/origens';
 import { montarPoliticaCsp } from '../seguranca/politicaCsp';
@@ -92,6 +93,42 @@ describe('API real: o front servido pelo preview e a API (fatia 7a)', () => {
       }
       nota(
         `PREVIEW: ${caminhos.length} caminhos (/, rota do app, rota do resultado, asset com hash, manifesto, ícone maskable) com os 6 cabeçalhos de segurança iguais aos da função, Cache-Control certo por tipo (assets imutáveis; HTML e manifesto no-cache), sem HSTS; Content-Security-Policy idêntica à string da função, com connect-src 'self' ${API}`,
+      );
+
+      // 1b) O service worker (7b): servido com no-cache, só do shell, sem tocar a API
+      const respostaDoSw = await fetch(ORIGEM_DO_PREVIEW + '/sw.js');
+      const textoDoSw = await respostaDoSw.text();
+      expect(respostaDoSw.status).toBe(200);
+      expect(respostaDoSw.headers.get('cache-control')).toBe('no-cache');
+      expect(respostaDoSw.headers.get('content-type')).toMatch(/javascript/);
+      expect(respostaDoSw.headers.get('content-security-policy')).toBe(politica);
+      const doPrecache = [...textoDoSw.matchAll(/url:"([^"]+)"/g)]
+        .map((m) => m[1] as string)
+        .sort();
+      const doShell = [
+        'index.html',
+        'manifest.webmanifest',
+        'favicon.svg',
+        'apple-touch-icon.png',
+        ...readdirSync(pasta).filter((a) => /^icone-.*\.png$/.test(a)),
+        ...readdirSync(join(pasta, 'assets')).map((a) => 'assets/' + a),
+      ].sort();
+      expect(doPrecache).toEqual(doShell); // o precache é exatamente o shell do dist: nada a mais, nada a menos
+      for (const url of doPrecache)
+        expect(readFileSync(join(pasta, url)).length, url).toBeGreaterThan(0);
+      expect(textoDoSw).not.toMatch(
+        /CacheFirst|NetworkFirst|StaleWhileRevalidate|clientsClaim|clients\.claim/,
+      );
+      expect(textoDoSw.match(/skipWaiting/g)).toHaveLength(1); // só no handler da mensagem SKIP_WAITING
+      const semNegados = NEGADOS_NO_FALLBACK.reduce(
+        (t, negado) => t.split(negado.toString()).join(''),
+        textoDoSw,
+      );
+      expect(semNegados).not.toMatch(/api/i);
+      nota(
+        'SERVICE WORKER: /sw.js servido com Cache-Control: no-cache, javascript e os cabeçalhos de segurança; o precache (' +
+          doPrecache.length +
+          ' arquivos) é EXATAMENTE o shell do dist (index.html, manifesto, favicon, ícones e os JS/CSS com hash), sem nenhum arquivo citado que não exista; nenhuma estratégia de cache em tempo de execução, nenhum clientsClaim, skipWaiting só no handler da mensagem; a única menção a /api no sw.js é a lista de negados da navegação, então nenhuma chamada à API passa pelo service worker',
       );
 
       // 2) CORS da API aceita a origem do preview (e só ela)

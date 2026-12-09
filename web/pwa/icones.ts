@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 
 // Os ícones PROVISÓRIOS do app (D283), desenhados por formas simples em Node puro (zlib, sem dependência): um quadrado azul-marinho
-// (#0b1f3a, a cor do cabeçalho do próprio app) com um "S" feito de cinco barras brancas. NÃO é o logotipo, o nome gráfico nem as
+// (#0b1f3a, a cor do cabeçalho do próprio app) com um ✓ (sinal de certo) branco desenhado como polígono. NÃO é o logotipo, o nome gráfico nem as
 // cores oficiais da ETEC ou do Centro Paula Souza. A arte DEFINITIVA é do responsável pelo produto: trocar os PNG de web/public/.
 // A saída é DETERMINÍSTICA (mesmos bytes sempre): a guarda confere que os PNG versionados são exatamente o que este código gera.
 
@@ -24,30 +24,39 @@ export const ICONES: readonly PedidoDeIcone[] = [
   { nome: 'apple-touch-icon.png', tamanho: 180, maskable: false, cantosArredondados: false },
 ];
 
-/** O mesmo desenho, em SVG, escrito à mão (o favicon). Medidas em um quadrado de 100 x 100. */
+/** Os vértices do ✓ em um quadrado de 100 x 100 (a ordem desenha o contorno). O desenho é neutro: não lembra letra nem número. */
+const VERTICES_DO_CHECK: readonly (readonly [number, number])[] = [
+  [24, 52],
+  [33, 43],
+  [43, 53],
+  [67, 27],
+  [76, 36],
+  [43, 71],
+];
+
+/** O mesmo desenho, em SVG, escrito à mão (o favicon). Os pontos são os de `VERTICES_DO_CHECK`. */
 export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Simulados">
   <rect width="100" height="100" rx="14" fill="#0b1f3a"/>
-  <g fill="#ffffff">
-    <rect x="26" y="22" width="48" height="10"/>
-    <rect x="26" y="22" width="10" height="28"/>
-    <rect x="26" y="45" width="48" height="10"/>
-    <rect x="64" y="45" width="10" height="33"/>
-    <rect x="26" y="68" width="48" height="10"/>
-  </g>
+  <polygon points="${VERTICES_DO_CHECK.map(([x, y]) => `${x},${y}`).join(' ')}" fill="#ffffff"/>
 </svg>
 `;
 
-/** As cinco barras do "S", em frações do lado (0 a 1), centradas na caixa [0,26 a 0,74]. */
-const BARRAS: readonly (readonly [number, number, number, number])[] = [
-  [0.26, 0.22, 0.74, 0.32], // topo
-  [0.26, 0.22, 0.36, 0.5], // esquerda de cima
-  [0.26, 0.45, 0.74, 0.55], // meio
-  [0.64, 0.45, 0.74, 0.78], // direita de baixo
-  [0.26, 0.68, 0.74, 0.78], // base
-];
-
-const dentroDeBarra = (x: number, y: number): boolean =>
-  BARRAS.some(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1);
+/** O ponto (frações do lado, 0 a 1) está dentro do ✓? Regra par-ímpar (o polígono não é convexo). */
+function dentroDoCheck(x: number, y: number): boolean {
+  let dentro = false;
+  const total = VERTICES_DO_CHECK.length;
+  for (let i = 0, j = total - 1; i < total; j = i++) {
+    const [xi, yi] = VERTICES_DO_CHECK[i] as readonly [number, number];
+    const [xj, yj] = VERTICES_DO_CHECK[j] as readonly [number, number];
+    if (
+      yi / 100 > y !== yj / 100 > y &&
+      x < ((xj - xi) / 100) * ((y - yi / 100) / ((yj - yi) / 100)) + xi / 100
+    ) {
+      dentro = !dentro;
+    }
+  }
+  return dentro;
+}
 
 /** Cobertura (0 a 1) do ponto de um canto arredondado de raio `r` (em frações do lado). */
 function dentroDoQuadrado(x: number, y: number, r: number): boolean {
@@ -61,7 +70,7 @@ const AMOSTRAS = 4; // 4 x 4 por pixel (serrilhado suavizado)
 /** Desenha o ícone: RGBA, `tamanho` x `tamanho`. */
 export function desenhar(pedido: PedidoDeIcone): Uint8Array {
   const { tamanho, maskable, cantosArredondados } = pedido;
-  // No maskable o símbolo cabe na zona segura (círculo de 80% no centro): a caixa do "S" encolhe para ~86%, centrada.
+  // No maskable o símbolo cabe na zona segura (círculo de 80% no centro): o ✓ encolhe para ~86%, centrado.
   const escala = maskable ? 0.86 : 1;
   const pixels = new Uint8Array(tamanho * tamanho * 4);
   for (let py = 0; py < tamanho; py++) {
@@ -73,7 +82,7 @@ export function desenhar(pedido: PedidoDeIcone): Uint8Array {
           const x = (px + (sx + 0.5) / AMOSTRAS) / tamanho;
           const y = (py + (sy + 0.5) / AMOSTRAS) / tamanho;
           if (!cantosArredondados || dentroDoQuadrado(x, y, 0.14)) fundo++;
-          if (dentroDeBarra((x - 0.5) / escala + 0.5, (y - 0.5) / escala + 0.5)) simbolo++;
+          if (dentroDoCheck((x - 0.5) / escala + 0.5, (y - 0.5) / escala + 0.5)) simbolo++;
         }
       }
       const total = AMOSTRAS * AMOSTRAS;

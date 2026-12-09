@@ -421,4 +421,84 @@ describe('guarda das regras do front', () => {
       }
     }
   });
+
+  // ---- Fatia 7b (D286 a D288): service worker, cache e registro ----
+
+  /** Os arquivos FORA da pasta `pasta` (e fora dos testes) que têm algum dos termos. Função pura, testada com amostras. */
+  const arquivosComTermoForaDe = (
+    arquivos: Record<string, string>,
+    pasta: string,
+    termos: readonly RegExp[],
+  ): string[] =>
+    Object.entries(arquivos)
+      .filter(([arquivo]) => !arquivo.startsWith(pasta) && !arquivo.startsWith('/src/testes/'))
+      .filter(([, texto]) => termos.some((termo) => termo.test(texto)))
+      .map(([arquivo]) => arquivo);
+
+  const REGISTRO_DO_SW = [/workbox-window/, /\bserviceWorker\b/, /\bnew Workbox\b/];
+  const CACHE_DO_NAVEGADOR = [/\bcaches\s*\./, /\bCacheStorage\b/, /\bnew Cache\b/];
+
+  it('deve workbox-window e o registro do service worker existir SO em src/pwa/ (e la ele existe)', () => {
+    expect(fontes['/src/pwa/instancia.ts']).toContain('workbox-window');
+    expect(arquivosComTermoForaDe(fontes, '/src/pwa/', REGISTRO_DO_SW)).toEqual([]);
+  });
+
+  it('deve nenhuma pasta fora de src/pwa/ usar caches.* nem a Cache API', () => {
+    expect(arquivosComTermoForaDe(fontes, '/src/pwa/', CACHE_DO_NAVEGADOR)).toEqual([]);
+  });
+
+  it('deve a guarda APONTAR um arquivo falso fora de src/pwa/ que registra o worker ou abre um cache (e deixar o de src/pwa/)', () => {
+    const falsos: Record<string, string> = {
+      '/src/tentativa/Falso.ts': "navigator.serviceWorker.register('/sw.js');",
+      '/src/historico/Falso.ts': "import { Workbox } from 'workbox-window';",
+      '/src/resultado/Falso.ts': "const c = await caches.open('dados');",
+      '/src/fila/Falso.ts': 'const s: CacheStorage = self.caches;',
+      '/src/pwa/Dentro.ts':
+        "navigator.serviceWorker.register('/sw.js'); caches.open('x'); // permitido aqui",
+      '/src/testes/algum.test.ts': "caches.open('x')", // testes ficam de fora
+      '/src/tentativa/Limpo.ts': 'const cachesDeImagem = 1; // só o nome parecido: não é o objeto',
+    };
+
+    expect(arquivosComTermoForaDe(falsos, '/src/pwa/', REGISTRO_DO_SW)).toEqual([
+      '/src/tentativa/Falso.ts',
+      '/src/historico/Falso.ts',
+    ]);
+    expect(arquivosComTermoForaDe(falsos, '/src/pwa/', CACHE_DO_NAVEGADOR)).toEqual([
+      '/src/resultado/Falso.ts',
+      '/src/fila/Falso.ts',
+    ]);
+  });
+
+  it('deve o registro e o aviso (src/pwa/) nunca citarem /api, nem lerem resultado, historico, fila ou tempoGastoMs', () => {
+    const daPasta = Object.entries(fontes).filter(([arquivo]) => arquivo.startsWith('/src/pwa/'));
+    expect(daPasta.length).toBeGreaterThan(5);
+    const proibidos = [
+      /\/api\b/,
+      /from\s+['"]\.\.\/(resultado|historico|fila)[/'"]/,
+      /\bindexedDB\b/,
+      /\blocalStorage\b/,
+      /\btempoGastoMs\b/,
+    ];
+
+    for (const [arquivo, texto] of daPasta) {
+      for (const proibido of proibidos) {
+        expect(proibido.test(texto), `${arquivo} ${String(proibido)}`).toBe(false);
+      }
+    }
+  });
+
+  it('deve a configuracao do service worker citar /api SO na lista de negados da navegacao', () => {
+    const doNode = import.meta.glob('/pwa/configuracaoDoSw.ts', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+    const texto = (doNode['/pwa/configuracaoDoSw.ts'] ?? '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+
+    expect(texto).toContain('NEGADOS_NO_FALLBACK');
+    expect(texto.match(/api/g)).toHaveLength(1); // a única menção (fora de comentários) é o padrão que nega /api
+    expect(texto).not.toMatch(/runtimeCaching|skipWaiting:\s*true|clientsClaim:\s*true/);
+  });
 });

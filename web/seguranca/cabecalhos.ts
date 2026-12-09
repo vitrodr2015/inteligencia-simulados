@@ -38,6 +38,8 @@ export interface RegraDeCache {
  */
 export const REGRAS_DE_CACHE: readonly RegraDeCache[] = [
   { tipo: 'prefixo', caminho: '/assets/', valor: IMUTAVEL },
+  // O runtime do Workbox que o sw.js importa (workbox-<hash>.js): o nome muda com o conteúdo.
+  { tipo: 'prefixo', caminho: '/workbox-', valor: IMUTAVEL },
   { tipo: 'exato', caminho: '/sw.js', valor: SEM_CACHE },
   { tipo: 'exato', caminho: '/manifest.webmanifest', valor: SEM_CACHE },
   { tipo: 'exato', caminho: '/index.html', valor: SEM_CACHE },

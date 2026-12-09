@@ -5,6 +5,9 @@ export const rotaDasProvas = (): string => '/';
 
 export const rotaDaProva = (tentativaId: string): string => `/tentativas/${tentativaId}`;
 
+/** A rota é da prova (a tela da prova e a tela final)? `/tentativas/:id`, sem o `/resultado`. Só olha o texto do caminho. */
+export const ehRotaDaProva = (caminho: string): boolean => /^\/tentativas\/[^/]+\/?$/.test(caminho);
+
 export const rotaDoResultado = (tentativaId: string): string =>
   `/tentativas/${tentativaId}/resultado`;
 
