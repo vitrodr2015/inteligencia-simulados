@@ -1,7 +1,15 @@
 // @vitest-environment node
+import { QueryClient } from '@tanstack/react-query';
+import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 import { baseUrlConfigurada, buscarTermosVigentes, criarCliente } from '../src/api/cliente';
 import { criarArmazenamentoDaFila } from '../src/fila/armazenamentoDaFila';
+import {
+  buscarPaginaDoHistorico,
+  chaveDoHistorico,
+  prefixoDoHistorico,
+} from '../src/historico/api';
+import { acaoDoItem, juntarPaginas, notaDoItem } from '../src/historico/paraHistorico';
 import { iniciarTentativa } from '../src/provas/api';
 import { abrirBanco, criarArmazenamento } from '../src/sessao/armazenamento';
 import { criarBloqueio } from '../src/sessao/bloqueio';
@@ -17,9 +25,12 @@ const aleatorio = (n: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) =>
     b.toString(16).padStart(2, '0'),
   ).join('');
+const dormir = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
+const bancos: string[] = [];
 const nota = (texto: string) => process.stdout.write(`    [real] ${texto}\n`);
 
 function novaAba(nomeDoBanco: string) {
+  bancos.push(nomeDoBanco);
   const api = criarCliente(BASE);
   const banco = abrirBanco(nomeDoBanco);
   const gerente = criarGerente({
@@ -140,4 +151,120 @@ describe('API real: o resumo do histórico (fatia 6b, passo 1)', () => {
       'R5 (isolamento): o outro aluno vê lista vazia (0 elementos, 0 páginas), também com page=7; a página 99 do aluno A dá 200 com lista vazia e totalElementos 26 (D29); ADMIN recebe 403; Cache-Control: no-store nas respostas conferidas (200 normal e página vazia)',
     );
   }, 120_000);
+});
+
+describe('API real: o fluxo completo do histórico com os módulos reais (fatia 6b, passo 2)', () => {
+  it('3 tentativas (finalizada, expirada, em andamento): item por status, total, invalidação, isolamento, IndexedDB e tempoGastoMs', async () => {
+    const semente = await obterSementeCompartilhada(BASE);
+    const corposEnviados: string[] = [];
+    const corposRecebidos: string[] = [];
+    const fetchOriginal = globalThis.fetch;
+    globalThis.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
+      const requisicao = entrada instanceof Request ? entrada : null;
+      if (requisicao && requisicao.method !== 'GET')
+        corposEnviados.push(await requisicao.clone().text());
+      const resposta = await fetchOriginal(entrada, init);
+      if (
+        requisicao &&
+        /\/api\/v1\/tentativas(\?|$)/.test(requisicao.url) &&
+        requisicao.method === 'GET'
+      ) {
+        corposRecebidos.push(await resposta.clone().text());
+      }
+      return resposta;
+    };
+    try {
+      const aba = novaAba('banco-6b-fluxo');
+      const usuario = await cadastrarEEntrar(aba);
+      // a curta começa primeiro (1 minuto): enquanto isso as outras duas são feitas
+      const curta = await iniciarTentativa(aba.api, semente.provaCurtaId);
+      const prazoCurta = Date.parse(curta.prazoEm);
+      const finalizada = await iniciarTentativa(aba.api, semente.provaId);
+      await enviarFinalizar(aba.api, finalizada.id);
+      const andamento = await iniciarTentativa(aba.api, semente.provaId);
+
+      // o cache do app (React Query) com a chave da conta, como a tela faz
+      const consultas = new QueryClient();
+      const chave = chaveDoHistorico(usuario.id);
+      const buscar = async () =>
+        consultas.fetchInfiniteQuery({
+          queryKey: chave,
+          initialPageParam: 0,
+          queryFn: ({ pageParam }) => buscarPaginaDoHistorico(aba.api, pageParam),
+          pages: 1,
+          getNextPageParam: () => undefined,
+        });
+      const antes = juntarPaginas((await buscar()).pages).itens;
+      const por = (id: string) => antes.find((i) => i.id === id)!;
+      expect(antes.map((i) => i.id)).toEqual([andamento.id, finalizada.id, curta.id]); // a mais nova primeiro
+      expect(por(andamento.id).status).toBe('EM_ANDAMENTO');
+      expect(notaDoItem(por(andamento.id))).toEqual({ tipo: 'nenhuma' });
+      expect(acaoDoItem(por(andamento.id))).toBe('retomar');
+      expect(por(finalizada.id).status).toBe('FINALIZADA');
+      expect(acaoDoItem(por(finalizada.id))).toBe('verResultado');
+      expect(notaDoItem(por(finalizada.id))).toEqual({
+        tipo: 'nota',
+        acertos: 0,
+        total: semente.quantidadeDeQuestoes,
+      });
+      expect(por(curta.id).status).toBe('EM_ANDAMENTO'); // ainda dentro do prazo
+      expect(por(andamento.id).tituloDaProva).toBe(semente.tituloDaProva);
+      expect(por(curta.id).tituloDaProva).toBe(semente.tituloDaProvaCurta);
+      expect(por(curta.id).total).toBe(semente.quantidadeDeQuestoesDaProvaCurta);
+
+      // invalidar ao finalizar: depois do finalizar da curta... (fazemos com a "andamento": finaliza e invalida)
+      expect(consultas.getQueryState(chave)?.isInvalidated).toBe(false);
+      await enviarFinalizar(aba.api, andamento.id);
+      await consultas.invalidateQueries({ queryKey: prefixoDoHistorico, refetchType: 'none' });
+      expect(consultas.getQueryState(chave)?.isInvalidated).toBe(true);
+      const depois = juntarPaginas((await buscar()).pages).itens;
+      expect(depois.find((i) => i.id === andamento.id)?.status).toBe('FINALIZADA');
+      expect(acaoDoItem(depois.find((i) => i.id === andamento.id)!)).toBe('verResultado');
+
+      // a curta expira: depois do prazo mais a tolerância (3 s) a lista a mostra EXPIRADA (D219)
+      await dormir(Math.max(0, prazoCurta - Date.now()) + 6000);
+      const final = juntarPaginas((await buscar()).pages).itens;
+      const expirada = final.find((i) => i.id === curta.id)!;
+      expect(expirada.status).toBe('EXPIRADA');
+      expect(acaoDoItem(expirada)).toBe('verResultado');
+      const notaExpirada = notaDoItem(expirada);
+      expect(notaExpirada).toEqual({
+        tipo: 'nota',
+        acertos: 0,
+        total: semente.quantidadeDeQuestoesDaProvaCurta,
+      });
+      expect(final.every((i) => Number.isInteger(i.total))).toBe(true);
+
+      // outro aluno não vê nada deste
+      const abaB = novaAba('banco-6b-fluxo-b');
+      await cadastrarEEntrar(abaB);
+      const deB = await buscarPaginaDoHistorico(abaB.api, 0);
+      expect([deB.itens.length, deB.totalElementos]).toEqual([0, 0]);
+
+      // nada do histórico no disco do app, e nenhum tempoGastoMs enviado nem recebido
+      let achouAlgo = false;
+      for (const nome of bancos) {
+        const banco = await openDB(nome);
+        for (const loja of Array.from(banco.objectStoreNames)) {
+          const conteudo = JSON.stringify(await banco.getAll(loja));
+          if (
+            new RegExp(
+              `${semente.tituloDaProva}|${semente.tituloDaProvaCurta}|tituloDaProva|gabarito|explicacao|acertos`,
+            ).test(conteudo)
+          )
+            achouAlgo = true;
+        }
+        banco.close();
+      }
+      expect(achouAlgo).toBe(false);
+      expect(corposEnviados.join('')).not.toContain('tempoGastoMs');
+      expect(corposRecebidos.join('')).not.toContain('tempoGastoMs');
+      expect(corposEnviados.length).toBeGreaterThan(3);
+      nota(
+        `FLUXO: 3 tentativas (curta, finalizada, em andamento) listadas da mais nova para a mais antiga; EM_ANDAMENTO sem nota e com "retomar"; FINALIZADA com nota "0 de ${semente.quantidadeDeQuestoes}" e "verResultado"; total inteiro em todos (curta ${semente.quantidadeDeQuestoesDaProvaCurta}); título igual ao da semente; invalidar ao finalizar marca a chave da conta e a nova busca traz FINALIZADA; a curta aparece EXPIRADA depois do prazo com nota "0 de ${semente.quantidadeDeQuestoesDaProvaCurta}"; outro aluno vê 0; ${bancos.length} bancos IndexedDB sem título, gabarito, explicação nem acertos; ${corposEnviados.length} corpos enviados e ${corposRecebidos.length} listas recebidas sem tempoGastoMs`,
+      );
+    } finally {
+      globalThis.fetch = fetchOriginal;
+    }
+  }, 150_000);
 });
