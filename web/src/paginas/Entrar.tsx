@@ -65,7 +65,7 @@ export function Entrar() {
 
   return (
     <>
-      <h1>{textos.entrar.titulo}</h1>
+      <h1 tabIndex={-1}>{textos.entrar.titulo}</h1>
       {sessaoTerminou && <p role="status">{textos.sessao.terminou}</p>}
       {outraConta && <p role="status">{textos.sessao.outraConta}</p>}
       {cadastroConcluido && <p role="status">{textos.entrar.cadastroConcluido}</p>}

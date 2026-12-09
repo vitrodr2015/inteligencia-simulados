@@ -22,7 +22,7 @@ export function Inicio() {
 
   return (
     <>
-      <h1>{textos.inicio.titulo}</h1>
+      <h1 tabIndex={-1}>{textos.inicio.titulo}</h1>
       <p>{textos.inicio.introducao}</p>
       <section aria-labelledby="titulo-termos">
         <h2 id="titulo-termos">{textos.inicio.termosTitulo}</h2>

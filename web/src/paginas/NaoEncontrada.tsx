@@ -6,7 +6,7 @@ export function NaoEncontrada() {
   useTitulo(textos.naoEncontrada.titulo);
   return (
     <>
-      <h1>{textos.naoEncontrada.titulo}</h1>
+      <h1 tabIndex={-1}>{textos.naoEncontrada.titulo}</h1>
       <p>{textos.naoEncontrada.explicacao}</p>
       <p>
         <Link to="/">{textos.naoEncontrada.voltar}</Link>

@@ -42,7 +42,7 @@ export function Painel() {
 
   return (
     <>
-      <h1>{textos.painel.titulo(nome)}</h1>
+      <h1 tabIndex={-1}>{textos.painel.titulo(nome)}</h1>
       {ehAluno && (
         <p>
           <Link to={rotaDoHistorico()}>{textos.historico.linkDoPainel}</Link>

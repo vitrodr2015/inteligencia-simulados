@@ -39,7 +39,7 @@ export function TelaDaProva({ id }: { id: string }) {
     // Outra aba é a dona: nada é lido do disco, nada é pedido e nada é enviado; esta aba assume sozinha quando ela sair.
     return (
       <>
-        <h1>{textos.tentativa.outraAba.titulo}</h1>
+        <h1 tabIndex={-1}>{textos.tentativa.outraAba.titulo}</h1>
         <p role="status">{textos.tentativa.outraAba.aviso}</p>
         <p>
           <Link to="/">{textos.tentativa.voltar}</Link>
@@ -231,7 +231,7 @@ function ProvaDaTentativa({
   if (consulta.error instanceof ErroDaApi && consulta.error.codigo === 'TENTATIVA_NAO_ENCONTRADA') {
     return (
       <>
-        <h1>{textos.tentativa.titulo}</h1>
+        <h1 tabIndex={-1}>{textos.tentativa.titulo}</h1>
         <p role="alert">{textos.tentativa.naoEncontrada}</p>
         {voltar}
       </>
@@ -241,7 +241,7 @@ function ProvaDaTentativa({
     if (consulta.isError) {
       return (
         <>
-          <h1>{textos.tentativa.titulo}</h1>
+          <h1 tabIndex={-1}>{textos.tentativa.titulo}</h1>
           <div role="alert">
             <p>{mensagemGeral(consulta.error)}</p>
             <button type="button" onClick={() => void consulta.refetch()}>
@@ -270,7 +270,7 @@ function ProvaDaTentativa({
     const naoEnviadas = fila.numerosDescartados();
     return (
       <>
-        <h1>{textos.tentativa.titulo}</h1>
+        <h1 tabIndex={-1}>{textos.tentativa.titulo}</h1>
         <p role="status">{textos.tentativa.encerrada}</p>
         <p>
           <Link to={rotaDoResultado(id)}>{textos.resultado.verResultado}</Link>
@@ -301,7 +301,7 @@ function ProvaDaTentativa({
   if (dados.questoes.length === 0) {
     return (
       <>
-        <h1>{textos.tentativa.titulo}</h1>
+        <h1 tabIndex={-1}>{textos.tentativa.titulo}</h1>
         <p role="status">{textos.tentativa.semQuestoes}</p>
         {voltar}
       </>
@@ -310,7 +310,7 @@ function ProvaDaTentativa({
 
   return (
     <>
-      <h1>{textos.tentativa.titulo}</h1>
+      <h1 tabIndex={-1}>{textos.tentativa.titulo}</h1>
       {/* Ao assumir a prova de outra aba: aviso curto (suprimido se a tentativa já terminou, que tem o seu aviso). */}
       {assumiu && dados.status === 'EM_ANDAMENTO' && (
         <p role="status">{textos.tentativa.outraAba.assumiu}</p>
