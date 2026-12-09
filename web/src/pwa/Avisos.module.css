@@ -1,0 +1,21 @@
+/* Mobile-first: texto de pelo menos 16 px e alvos de toque de pelo menos 44 px. Faixas discretas, sem animação. */
+
+.aviso {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: #fff6d6;
+  color: #3a2f00;
+  border-bottom: 1px solid #e0cf8a;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.aviso p {
+  margin: 0 0 0.25rem;
+}
+
+.botao {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  margin: 0.25rem 0.5rem 0.25rem 0;
+}

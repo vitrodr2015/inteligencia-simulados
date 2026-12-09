@@ -1,5 +1,7 @@
 import { Link, Outlet } from 'react-router';
 import { useAutenticacao } from './auth/ContextoDeAutenticacao';
+import { AvisoDeAtualizacao } from './pwa/AvisoDeAtualizacao';
+import { AvisoSemConexao } from './pwa/AvisoSemConexao';
 import { rotaDoHistorico } from './rotas';
 import estilos from './Layout.module.css';
 import { textos } from './textos';
@@ -24,6 +26,8 @@ export function Layout() {
           </nav>
         )}
       </header>
+      <AvisoSemConexao />
+      <AvisoDeAtualizacao />
       <main id="conteudo" tabIndex={-1} className={estilos.principal}>
         <Outlet />
       </main>

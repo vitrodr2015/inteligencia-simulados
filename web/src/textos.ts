@@ -182,6 +182,20 @@ export const textos = {
     verMeuHistorico: 'Ver meu histórico',
     voltarParaOHistorico: 'Voltar para o histórico',
   },
+  pwa: {
+    atualizacao: {
+      texto: 'Há uma nova versão do Simulados ETEC.',
+      atualizar: 'Atualizar agora',
+      depois: 'Depois',
+      agoraNao:
+        'Agora não é possível atualizar: há uma prova em andamento ou respostas ainda não enviadas. Tente de novo quando terminar.',
+    },
+    conexao: {
+      fora: 'Você está sem conexão.',
+      foraNaProva:
+        'Você está sem conexão. Suas respostas ficam guardadas neste aparelho e serão enviadas quando a conexão voltar.',
+    },
+  },
   historico: {
     titulo: 'Meu histórico',
     linkDoCabecalho: 'Histórico',

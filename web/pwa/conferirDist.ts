@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { gerarArquivoHeaders, gerarTrechoNginx } from '../seguranca/cabecalhos.ts';
 import type { ConfiguracaoDeSeguranca } from '../seguranca/origens.ts';
 import { montarPoliticaCsp } from '../seguranca/politicaCsp.ts';
+import { NEGADOS_NO_FALLBACK } from './configuracaoDoSw.ts';
 import { lerTamanhoDoPng } from './icones.ts';
 
 // A conferência do `dist/` depois do build (D285), em Node puro. Devolve a lista de PROBLEMAS (vazia = tudo certo). O `verificar` roda
@@ -25,6 +26,21 @@ const EXTENSOES_DE_TEXTO = [
   '.map',
 ];
 const SEM_EXTENSAO_DE_TEXTO = ['_headers'];
+
+/** Teto do `sw.js` gerado (bytes). Hoje tem ~1,5 kB (só o precache, a rota de navegação e a mensagem de pular a espera). */
+export const LIMITE_DO_SW_EM_BYTES = 8 * 1000;
+/** Teto do runtime do Workbox (`workbox-<hash>.js`, bytes). Hoje tem ~15 kB. */
+export const LIMITE_DO_RUNTIME_DO_SW_EM_BYTES = 30 * 1000;
+
+/** O que pode estar no precache do service worker: SÓ o shell (D286). Nada de `/api`, imagem de questão nem rota de dado. */
+const PRECACHE_PERMITIDO: readonly RegExp[] = [
+  /^index\.html$/,
+  /^assets\/[^/]+\.(js|css)$/,
+  /^manifest\.webmanifest$/,
+  /^icone-[a-z0-9-]+\.png$/,
+  /^apple-touch-icon\.png$/,
+  /^favicon\.svg$/,
+];
 
 /** Marcas que NUNCA podem estar no `dist` (segredo ou resto de fixture de teste). */
 const PROIBIDOS_EM_QUALQUER_ARQUIVO: readonly { termo: string; porque: string }[] = [
@@ -140,11 +156,94 @@ function conferirManifesto(dir: string, href: string, problemas: string[]): void
   }
 }
 
+/** Confere o service worker gerado (D286): precache só do shell, sem rota de dado, sem skipWaiting nem claim automáticos. */
+function conferirServiceWorker(
+  dir: string,
+  arquivos: readonly string[],
+  limites: { sw?: number; runtime?: number },
+  problemas: string[],
+): void {
+  const caminho = join(dir, 'sw.js');
+  if (!existsSync(caminho)) {
+    problemas.push('O dist não tem sw.js (o service worker do shell).');
+    return;
+  }
+  const texto = readFileSync(caminho, 'utf8');
+
+  // O precache: cada entrada é do shell e existe no dist; todo arquivo do shell do dist está nele.
+  const precache = [...texto.matchAll(/url:"([^"]+)"/g)].map((achado) => achado[1] as string);
+  if (precache.length === 0) problemas.push('O sw.js não tem lista de precache.');
+  for (const url of precache) {
+    if (!PRECACHE_PERMITIDO.some((padrao) => padrao.test(url))) {
+      problemas.push(`O precache do sw.js lista "${url}", que não é do shell.`);
+    } else if (!existsSync(join(dir, url))) {
+      problemas.push(`O precache do sw.js lista "${url}", que não existe no dist.`);
+    }
+  }
+  for (const arquivo of arquivos) {
+    if (PRECACHE_PERMITIDO.some((padrao) => padrao.test(arquivo)) && !precache.includes(arquivo)) {
+      problemas.push(`O precache do sw.js não lista o arquivo do shell "${arquivo}".`);
+    }
+  }
+
+  // Nenhuma rota de dados: só a rota de navegação; nenhuma estratégia de cache em tempo de execução.
+  const rotas = texto.match(/registerRoute\(/g)?.length ?? 0;
+  if (rotas !== 1 || !texto.includes('NavigationRoute')) {
+    problemas.push(
+      `O sw.js registra ${rotas} rota(s); só a rota de navegação é permitida (sem runtimeCaching).`,
+    );
+  }
+  for (const estrategia of [
+    'CacheFirst',
+    'StaleWhileRevalidate',
+    'NetworkFirst',
+    'CacheOnly',
+    'NetworkOnly',
+  ]) {
+    if (texto.includes(estrategia))
+      problemas.push(`O sw.js usa a estratégia de cache em tempo de execução "${estrategia}".`);
+  }
+  if (/addEventListener\(\s*["']fetch["']/.test(texto)) {
+    problemas.push('O sw.js tem um handler de fetch próprio.');
+  }
+
+  // A API NUNCA é tocada: o único "/api" permitido é o da lista de negados da navegação, e ela precisa estar lá.
+  let semNegados = texto;
+  for (const negado of NEGADOS_NO_FALLBACK)
+    semNegados = semNegados.split(negado.toString()).join('');
+  const negaApi = NEGADOS_NO_FALLBACK.some(
+    (negado) => negado.test('/api/x') && texto.includes(negado.toString()),
+  );
+  if (!negaApi) problemas.push('O sw.js não nega /api/ no fallback de navegação.');
+  if (/\/api|api\//i.test(semNegados))
+    problemas.push('O sw.js cita /api fora da lista de negados da navegação.');
+
+  // Sem skipWaiting automático (só na mensagem do aluno) e sem clients.claim.
+  const pulos = texto.match(/skipWaiting/g)?.length ?? 0;
+  if (pulos !== 1 || !/"SKIP_WAITING"===[\w$.]+&&self\.skipWaiting\(\)/.test(texto)) {
+    problemas.push('O sw.js chama skipWaiting fora do handler da mensagem SKIP_WAITING.');
+  }
+  if (/clientsClaim|clients\.claim/.test(texto))
+    problemas.push('O sw.js liga clientsClaim (clients.claim).');
+
+  // Tamanho.
+  const limiteSw = limites.sw ?? LIMITE_DO_SW_EM_BYTES;
+  const tamanhoSw = statSync(caminho).size;
+  if (tamanhoSw > limiteSw)
+    problemas.push(`O sw.js tem ${tamanhoSw} bytes, acima do limite de ${limiteSw}.`);
+  const limiteRuntime = limites.runtime ?? LIMITE_DO_RUNTIME_DO_SW_EM_BYTES;
+  for (const arquivo of arquivos.filter((a) => /^workbox-[^/]+\.js$/.test(a))) {
+    const tamanho = statSync(join(dir, arquivo)).size;
+    if (tamanho > limiteRuntime)
+      problemas.push(`${arquivo} tem ${tamanho} bytes, acima do limite de ${limiteRuntime}.`);
+  }
+}
+
 /** Confere o `dist/` e devolve os problemas encontrados. */
 export function conferirDist(
   dir: string,
   config: ConfiguracaoDeSeguranca,
-  limites: { js?: number; css?: number } = {},
+  limites: { js?: number; css?: number; sw?: number; runtime?: number } = {},
 ): string[] {
   const problemas: string[] = [];
   const indice = join(dir, 'index.html');
@@ -170,6 +269,8 @@ export function conferirDist(
   if (/'unsafe-(inline|eval)'/.test(politica) || /(^|[\s;])\*([\s;]|$)/.test(politica)) {
     problemas.push('A política CSP tem unsafe-inline, unsafe-eval ou curinga.');
   }
+
+  conferirServiceWorker(dir, arquivos, limites, problemas);
 
   let maiorJs = 0;
   let maiorCss = 0;

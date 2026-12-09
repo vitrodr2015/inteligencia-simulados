@@ -1,6 +1,8 @@
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
+import { OPCOES_DO_WORKBOX } from './pwa/configuracaoDoSw.ts';
 import { lerConfiguracaoDeSeguranca } from './seguranca/origens.ts';
 import { segurancaDoFront } from './seguranca/plugin.ts';
 
@@ -10,7 +12,21 @@ import { segurancaDoFront } from './seguranca/plugin.ts';
 export default defineConfig(({ mode }) => {
   const seguranca = lerConfiguracaoDeSeguranca(loadEnv(mode, process.cwd(), 'VITE_'));
   return {
-    plugins: [react(), segurancaDoFront(seguranca)],
+    plugins: [
+      react(),
+      segurancaDoFront(seguranca),
+      // Service worker só do shell (D286). O manifesto é UM só (web/public/manifest.webmanifest): o plugin não gera outro. Sem registro
+      // injetado: o app registra por módulo (src/pwa/, workbox-window), para a CSP `script-src 'self'` continuar valendo. Sem service
+      // worker no `vite dev` (devOptions desligado).
+      VitePWA({
+        strategies: 'generateSW',
+        registerType: 'prompt',
+        injectRegister: false,
+        manifest: false,
+        workbox: OPCOES_DO_WORKBOX,
+        devOptions: { enabled: false },
+      }),
+    ],
     build: {
       // Nenhum asset vira data: URI (a CSP não precisa de data: em img-src nem em font-src).
       assetsInlineLimit: 0,
