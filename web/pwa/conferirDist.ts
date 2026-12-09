@@ -48,7 +48,7 @@ const PROIBIDOS_EM_QUALQUER_ARQUIVO: readonly { termo: string; porque: string }[
   { termo: 'JWT_' + 'SECRET', porque: 'segredo' },
   { termo: 'ADMIN_' + 'SENHA', porque: 'segredo' },
   { termo: 'DB_' + 'PASSWORD', porque: 'segredo' },
-  { termo: '-----BEGIN', porque: 'chave privada' },
+  { termo: '-----' + 'BEGIN', porque: 'chave privada' },
   { termo: 'exemplo.' + 'invalid', porque: 'dado de teste' },
   { termo: 'refresh-' + 'ficticio', porque: 'dado de teste' },
 ];

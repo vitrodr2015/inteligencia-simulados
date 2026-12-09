@@ -17,6 +17,8 @@
     "tipos": "tsc --noEmit",
     "api:gen": "node scripts/api-gen.mjs",
     "api:check": "node scripts/api-check.mjs",
+    "ver-o-app": "node scripts/ver-o-app.ts",
+    "ver-o-app:parar": "node scripts/ver-o-app.ts parar",
     "dist:conferir": "node scripts/conferir-dist.mjs",
     "seguranca:gerar": "node scripts/gerar-cabecalhos.mjs",
     "icones:gerar": "node scripts/gerar-icones.mjs",
