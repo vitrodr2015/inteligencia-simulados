@@ -1,2 +1,4 @@
 # O front é sempre LF, em qualquer sistema (o prettier exige LF e o CI confere o índice).
 * text=auto eol=lf
+
+*.png binary

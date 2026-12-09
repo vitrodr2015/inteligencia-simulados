@@ -17,8 +17,11 @@
     "tipos": "tsc --noEmit",
     "api:gen": "node scripts/api-gen.mjs",
     "api:check": "node scripts/api-check.mjs",
+    "dist:conferir": "node scripts/conferir-dist.mjs",
+    "seguranca:gerar": "node scripts/gerar-cabecalhos.mjs",
+    "icones:gerar": "node scripts/gerar-icones.mjs",
     "api:real": "vitest run --config vitest.api-real.config.ts",
-    "verificar": "npm run api:check && npm run formatar && npm run lint && npm run tipos && npm run test && npm run build"
+    "verificar": "npm run api:check && npm run formatar && npm run lint && npm run tipos && npm run test && npm run build && npm run dist:conferir"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",

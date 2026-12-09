@@ -14,11 +14,14 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["vite/client"]
   },
   "include": [
     "src",
     "e2e",
+    "seguranca",
+    "pwa",
     "scripts/verificar-api-real.ts",
     "vite.config.ts",
     "vitest.api-real.config.ts"
