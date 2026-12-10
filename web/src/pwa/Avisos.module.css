@@ -3,9 +3,9 @@
 .aviso {
   margin: 0;
   padding: 0.5rem 1rem;
-  background: #fff6d6;
-  color: #3a2f00;
-  border-bottom: 1px solid #e0cf8a;
+  background: var(--cor-aviso-fundo);
+  color: var(--cor-aviso-texto);
+  border-bottom: 1px solid var(--cor-aviso-borda);
   font-size: 1rem;
   overflow-wrap: anywhere;
 }
@@ -15,7 +15,7 @@
 }
 
 .botao {
-  min-height: 2.75rem;
+  min-height: var(--alvo-minimo);
   padding: 0.5rem 1rem;
   margin: 0.25rem 0.5rem 0.25rem 0;
 }

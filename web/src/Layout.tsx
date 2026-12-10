@@ -1,7 +1,9 @@
+import { useRef, type MouseEvent } from 'react';
 import { Link, Outlet } from 'react-router';
 import { useAutenticacao } from './auth/ContextoDeAutenticacao';
 import { AvisoDeAtualizacao } from './pwa/AvisoDeAtualizacao';
 import { AvisoSemConexao } from './pwa/AvisoSemConexao';
+import { useFocoNoTitulo } from './foco/useFocoNoTitulo';
 import { rotaDoHistorico } from './rotas';
 import estilos from './Layout.module.css';
 import { textos } from './textos';
@@ -9,11 +11,18 @@ import { textos } from './textos';
 /** Layout mínimo e acessível: link de pular, landmarks (banner, main, contentinfo) e a língua da página no index.html. */
 export function Layout() {
   const { estado } = useAutenticacao();
+  const principal = useRef<HTMLElement>(null);
+  useFocoNoTitulo(principal);
+  // O link continua âncora sem JavaScript; com ele, o clique só move o foco (a URL não ganha #conteudo).
+  function pularParaOConteudo(evento: MouseEvent<HTMLAnchorElement>) {
+    evento.preventDefault();
+    principal.current?.focus();
+  }
   // O histórico é do aluno: só ele, e só com sessão, vê o link (D280).
   const ehAluno = estado.status === 'logado' && estado.usuario.papel === 'STUDENT';
   return (
     <>
-      <a className={estilos.pular} href="#conteudo">
+      <a className={estilos.pular} href="#conteudo" onClick={pularParaOConteudo}>
         {textos.app.pularParaOConteudo}
       </a>
       <header className={estilos.cabecalho}>
@@ -28,7 +37,7 @@ export function Layout() {
       </header>
       <AvisoSemConexao />
       <AvisoDeAtualizacao />
-      <main id="conteudo" tabIndex={-1} className={estilos.principal}>
+      <main id="conteudo" ref={principal} tabIndex={-1} className={estilos.principal}>
         <Outlet />
       </main>
       <footer className={estilos.rodape}>

@@ -8,8 +8,8 @@
 
 .apoio {
   padding: 0.75rem 1rem;
-  border-left: 4px solid #c3ccd8;
-  background: #f4f6f9;
+  border-left: 4px solid var(--cor-borda-forte);
+  background: var(--cor-fundo-suave);
 }
 
 .alternativas {
@@ -21,10 +21,10 @@
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
-  min-height: 2.75rem;
+  min-height: var(--alvo-minimo);
   box-sizing: border-box;
   padding: 0.5rem 0.75rem;
-  border: 1px solid #c3ccd8;
+  border: 1px solid var(--cor-borda-forte);
   border-radius: 0.5rem;
   cursor: pointer;
 }
@@ -51,6 +51,6 @@
 }
 
 .botao {
-  min-height: 2.75rem;
+  min-height: var(--alvo-minimo);
   padding: 0.5rem 1rem;
 }

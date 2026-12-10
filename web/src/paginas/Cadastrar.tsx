@@ -98,7 +98,7 @@ export function Cadastrar() {
 
   return (
     <>
-      <h1>{textos.cadastro.titulo}</h1>
+      <h1 tabIndex={-1}>{textos.cadastro.titulo}</h1>
       <form onSubmit={(evento) => void enviar(evento)} noValidate>
         {erroGeral && <p role="alert">{erroGeral}</p>}
         <Campo

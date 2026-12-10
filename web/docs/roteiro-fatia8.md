@@ -11,10 +11,18 @@ Este roteiro é para **ver e testar o app de verdade num navegador**. Ele não �
 **Quem testou, onde e quando** (preencha uma vez por rodada)
 
 - Aparelho: ______________________________
-- Navegador e versão: ______________________________
+- Navegador: ______________________________
+- Versão do navegador (no Chrome: menu ⋮ → Ajuda → Sobre o Google Chrome): ______________________________
 - Sistema: ______________________________
 - Data: ____ / ____ / ________
 - Quem testou: ______________________________
+
+**Itens que só uma pessoa consegue rodar (a ferramenta automática da 8b não pôde), e como, em palavras simples**
+
+- **12, 13 e 15 (sem conexão):** no Chrome aperte F12, abra a aba **Rede** (Network) e troque "Sem limitação" por **Offline**. Faça o que o item pede (responder, fechar a aba, sair) e depois volte para "Sem limitação". Não desligue o Wi-Fi nem o Docker.
+- **25 (360 px) e 26 (zoom 200%):** F12 e o ícone de celular (modo dispositivo, Ctrl+Shift+M); escolha "Responsivo" e digite **360** na largura. Para o zoom: Ctrl e a tecla "+" até chegar em 200% (ou menu ⋮ → Zoom).
+- **21 e 22 (atualização com duas abas):** o passo a passo está nos próprios itens (trocar um texto, refazer o build, recarregar). Lembre de desfazer a troca de texto depois (`git checkout -- web/src/textos.ts`).
+- Também só à mão: 27 (leitor de tela), 28 (impressão), 29 (Android), 30 (iPhone), o Lighthouse e a instalação do app (item 20).
 
 Em cada item, marque **Passou**, **Falhou** ou escreva uma **Observação** (o que viu, em que passo, uma captura de tela se puder). Itens com "(opcional)" podem ficar de fora.
 
@@ -226,6 +234,71 @@ Em cada item, marque **Passou**, **Falhou** ou escreva uma **Observação** (o q
 - **Observação:** a instalação ("Adicionar à Tela de Início") e o armazenamento do Safari têm regras próprias (limites e limpeza de dados mais agressivos), e o iPhone não consegue usar `adb reverse`. Só vale testar antes do beta, com um **túnel `https` temporário**, banco descartável, dados fictícios, credenciais aleatórias e a origem do túnel liberada só para o teste (Q15); derrubar tudo depois. **Nunca** com dados reais de menores antes do Módulo 17.
 - **Esperado:** os itens 2 a 6, 12, 13 e 20 funcionam; anote tudo o que for diferente do Chrome.
 - **Registro:** ( ) Passou ( ) Falhou ( ) Não testei. Aparelho: ____________ Observação: ______________________
+
+---
+
+## H. Itens acrescentados na fatia 9a (o que o roteiro ainda não cobria)
+
+### 31. Contraste e visual (acabamento da 9a)
+
+- **Passos:** com o aluno de teste, olhe o cabeçalho, a lista de provas, a prova, o resultado e o histórico. Passe o mouse e use o Tab em botões e links.
+- **Esperado:** o link "Histórico" do cabeçalho é claro sobre o fundo escuro (legível sem esforço); links têm cor e sublinhado; "Ver resultado" e "Retomar" têm cor legível; botões têm borda visível; um botão desabilitado parece desabilitado (mas continua legível); o anel de foco (3 px) aparece em tudo que o Tab alcança, inclusive amarelo sobre o cabeçalho escuro. Estados (certa, errada, em branco, em andamento, expirada) seguem em texto e símbolo.
+- **Registro:** ( ) Passou ( ) Falhou. Observação: ______________________
+
+### 32. Foco ao abrir cada tela
+
+- **Passos:** navegue clicando (não recarregue a página): painel → prova → "Voltar para as provas" → histórico → resultado. Depois de cada abertura, aperte **Tab uma vez** e veja onde o foco vai.
+- **Esperado:** ao abrir uma tela o foco vai ao título dela (o contorno aparece no título se você usa o teclado); o próximo Tab vai ao primeiro item da tela, nunca a uma "caixa" sem nome. Ao abrir a prova, o foco vai ao título "Prova"; ao trocar de questão, ao título da questão, **abaixo** da barra fixa (nunca escondido atrás dela, mesmo com a página rolada).
+- **Registro:** ( ) Passou ( ) Falhou. Observação: ______________________
+
+### 33. "Pular para o conteúdo" sem mexer na URL
+
+- **Passos:** abra o app, aperte Tab uma vez (o link de pular aparece) e Enter. Olhe a barra de endereço.
+- **Esperado:** o foco vai ao conteúdo; o endereço **não** ganha `#conteudo`; o botão Voltar do navegador sai da página como de costume.
+- **Registro:** ( ) Passou ( ) Falhou. Observação: ______________________
+
+### 34. Erro 5xx e 429 da API
+
+- **Como provocar sem mexer na rede da máquina:** com o ambiente no ar, pare **só o processo da API**: no PowerShell rode `Stop-Process -Id (Get-NetTCPConnection -LocalPort 8099 -State Listen).OwningProcess` (troque 8099 se você escolheu outra porta da API; no Windows o dono da porta é o processo certo, o do `estado.json` pode ser só o lançador). Não desligue Wi-Fi, Docker nem o banco. Para voltar ao normal, rode `npm run ver-o-app:parar` e suba de novo.
+- **Passos:** com a API parada, tente entrar, abrir a lista e responder uma questão numa prova já aberta.
+- **Esperado:** mensagens em português, sem número de erro técnico nem texto do servidor; "tentar de novo" onde existir; na prova a resposta fica pendente e a prova não trava; ao subir de novo, o que estava pendente é enviado. (O 429 de excesso de tentativas de login: erre a senha várias vezes seguidas com o aluno de teste e veja a mensagem de espera; ela deve dizer em quanto tempo tentar de novo.)
+- **Registro:** ( ) Passou ( ) Falhou. Observação: ______________________
+
+### 35. Sessão expirando no meio da prova
+
+- **Passos:** com a prova aberta e uma resposta dada, espere o fim do prazo do refresh (24 h; na prática, este item é raro no teste e pode ficar para quando houver um ambiente com prazo curto) ou, no mesmo navegador, faça logout em **outra aba** e volte à aba da prova.
+- **Esperado:** nada se perde em silêncio: o app leva ao login dizendo que a sessão acabou, e as respostas pendentes continuam guardadas (a perda de sessão por expiração nunca apaga a fila); ao entrar com a mesma conta, a prova pode ser retomada.
+- **Registro:** ( ) Passou ( ) Falhou ( ) Não testei. Observação: ______________________
+
+### 36. Relógio do computador errado
+
+- **Passos:** mude o relógio do Windows em uns 10 minutos (para frente ou para trás) com a prova de 1 minuto ou a de 30 minutos aberta; volte o relógio depois.
+- **Esperado:** o contador continua certo (o servidor decide o tempo, o cliente só exibe) e o fim do tempo só finaliza depois de conferir com o servidor.
+- **Registro:** ( ) Passou ( ) Falhou. Observação: ______________________
+
+### 37. Nomes longos e acentos
+
+- **Passos:** cadastre uma conta com um nome longo (umas 90 letras) e acentos ("José da Conceição Álvares Ñandú"); abra o painel e o histórico.
+- **Esperado:** o nome quebra linha sem sair da tela; os acentos aparecem certos.
+- **Registro:** ( ) Passou ( ) Falhou. Observação: ______________________
+
+### 38. Imagens de questão (quando houver)
+
+- **Situação:** a semente fictícia não tem imagem; este item só vale quando houver questão com imagem.
+- **Esperado:** a imagem carrega por `https`, nunca bloqueia a questão, tem texto alternativo (nunca vazio; o texto alternativo definitivo é bloqueio do beta), não estoura a largura em 360 px e a prova segue se a imagem falhar.
+- **Registro:** ( ) Passou ( ) Falhou ( ) Não testei. Observação: ______________________
+
+### 39. Rede lenta
+
+- **Passos:** no Chrome, F12 → aba Rede (Network) → "Limitação" → "3G rápido" (ou "Lenta 3G"). Entre, abra a lista, inicie a prova e responda.
+- **Esperado:** mensagens de carregamento aparecem; a tela não pisca vazia; clicar duas vezes em "Iniciar" não cria duas tentativas; as respostas são salvas.
+- **Registro:** ( ) Passou ( ) Falhou. Observação: ______________________
+
+### 40. Várias contas no mesmo navegador
+
+- **Passos:** entre com o aluno de teste, responda uma questão sem finalizar, saia ("Sair e perder" se perguntar), entre com **outra conta** (cadastre uma) e confira o painel e o histórico; depois volte à primeira.
+- **Esperado:** nada de uma conta aparece na outra (histórico, resultado, fila); a prova de uma conta não é aberta pela outra.
+- **Registro:** ( ) Passou ( ) Falhou. Observação: ______________________
 
 ---
 
