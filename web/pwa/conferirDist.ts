@@ -11,8 +11,8 @@ import { lerTamanhoDoPng } from './icones.ts';
 
 /** Teto do maior JS do build (bytes). O build da 6b tinha 406,33 kB; a 7b acrescentará o `workbox-window` e o registro do SW. */
 export const LIMITE_DO_JS_EM_BYTES = 450 * 1000;
-/** Teto do maior CSS (bytes). A 6b tinha 5,96 kB. */
-export const LIMITE_DO_CSS_EM_BYTES = 10 * 1000;
+/** Teto do maior CSS (bytes). A 6b tinha 5,96 kB; a identidade visual (aprovada pelo responsável) subiu o teto de 10 para 20 e depois para 30 kB. */
+export const LIMITE_DO_CSS_EM_BYTES = 30 * 1000;
 
 const EXTENSOES_DE_TEXTO = [
   '.html',

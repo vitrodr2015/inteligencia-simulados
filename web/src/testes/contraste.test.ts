@@ -94,6 +94,33 @@ export const PARES: readonly Par[] = [
     fundo: '--cor-primaria',
     minimo: INTERFACE,
   },
+  {
+    nome: 'bolinha da marca no cabeçalho',
+    texto: '--cor-destaque',
+    fundo: '--cor-primaria',
+    minimo: INTERFACE,
+  },
+  { nome: 'item ativo do menu', texto: '--cor-texto', fundo: '--cor-destaque', minimo: TEXTO },
+  { nome: 'menu flutuante', texto: '--cor-sobre-primaria', fundo: '--cor-texto', minimo: TEXTO },
+  {
+    nome: 'anel de foco no menu flutuante',
+    texto: '--cor-foco-no-escuro',
+    fundo: '--cor-texto',
+    minimo: INTERFACE,
+  },
+  {
+    nome: 'canhoto do ingresso',
+    texto: '--cor-primaria',
+    fundo: '--cor-fundo-destaque',
+    minimo: TEXTO,
+  },
+  { nome: 'cronômetro da prova', texto: '--cor-destaque', fundo: '--cor-primaria', minimo: TEXTO },
+  {
+    nome: 'canhoto âmbar do ingresso',
+    texto: '--cor-texto-ambar',
+    fundo: '--cor-fundo-ambar',
+    minimo: TEXTO,
+  },
   { nome: 'erro no fundo', texto: '--cor-erro', fundo: '--cor-fundo', minimo: TEXTO },
   { nome: 'erro no fundo suave', texto: '--cor-erro', fundo: '--cor-fundo-suave', minimo: TEXTO },
   { nome: 'sucesso no fundo', texto: '--cor-sucesso', fundo: '--cor-fundo', minimo: TEXTO },
@@ -180,6 +207,6 @@ describe('tokens de cor (D290)', () => {
   });
 
   it('deve_manter_a_cor_primaria_igual_ao_theme_color_do_manifesto', () => {
-    expect(cores['--cor-primaria']).toBe('#0b1f3a');
+    expect(cores['--cor-primaria']).toBe('#4f2db8');
   });
 });

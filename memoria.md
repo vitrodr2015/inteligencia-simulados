@@ -462,6 +462,13 @@ Ordem das fatias: (1) programa e ganchos de dados ✅; (2) modelo de Prova e Que
 - **9a (D290):** tokens de design (`web/src/estilos/tokens.css`) e estilo base (`base.css`); contraste WCAG verificado por teste com tabela de pares (função pura, sem biblioteca); guarda de cor literal, `outline: none`, alvo de 44 px e estilo inline; `scroll-padding-top`/`scroll-margin-top` por `--altura-barra`; hook `useFocoNoTitulo` no `Layout` (foco no `h1` ao mudar de rota; não rouba campo em uso; não age no primeiro desenho); "Pular" sem hash. O roteiro ganhou os itens 31 a 40 (contraste, foco, pular, 5xx/429, sessão, relógio, nomes longos, imagens, rede lenta, várias contas) e os passos à mão dos itens 12, 13, 15, 21, 22, 25 e 26. Nenhuma lógica mudou.
 - **Falta:** a execução manual dos itens 12, 13, 15, 21, 22, 25 e 26 (e 27 a 30, Lighthouse), texto alternativo das imagens, LGPD/menores, banco de questões real, deploy (Módulo 17) e a identidade visual definitiva (o acabamento atual é mínimo e neutro). A rota continua NÃO pronta para alunos reais.
 
+### Identidade visual "gabarita" (D291), branch `feat/web-identidade-roxa`
+
+- **Feito:** proposta roxa aprovada aplicada no front (nome, paleta, ícones provisórios, entrada, início, prova, resultado, histórico, menu flutuante, cartão "Continuar da questão N"); pedidos do responsável depois de testar: sem "Deixar em branco", "Marcar para revisar" como botão, etiqueta "Revisar", links de ação como botões, sem o link repetido no histórico e conteúdo centralizado no celular.
+- **Testes:** os dois testes do "Deixar em branco" e o do link de voltar do histórico foram adaptados ao comportamento pedido (passaram a provar que o elemento não existe); testes novos do cartão "Continuar", da revisão recolhida, da ordem dos botões e da etiqueta.
+- **Conferido no navegador:** computador e 390 px (Chrome emulado). Não conferidas visualmente: Criar conta, Termos e página 404.
+- **Falta:** o rodapé ainda cita a ETEC; READMEs e `package.json` não foram renomeados; mostrar o nome da matéria (pede mudança no backend, não aprovado).
+
 ## Pendências
 
 - **EXPOSTO até o Módulo 17 (rodar só em localhost, aviso no `README.md`):** não há HTTPS nem HSTS, nem proxy confiável atrás de balanceador, nem deploy. O Módulo 13A fechou o limite de tentativas e o 13B fechou o refresh (guardado e rotacionado), o logout e a troca de senha. O Módulo 11 fechou: a escrita do catálogo é só ADMIN, o STUDENT só vê ativos, GUARDIAN não faz nada, rota nova nasce negada e o CORS é por lista. O admin nasce no bootstrap (Módulo 12).

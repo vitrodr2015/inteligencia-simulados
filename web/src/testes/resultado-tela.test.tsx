@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
@@ -150,8 +150,17 @@ function renderizar(aba: ReturnType<typeof criarAba>, caminho = `/tentativas/${I
   return { consultas, ...tela };
 }
 
-const titulo = (n: number, total = 5) =>
-  screen.findByRole('heading', { level: 2, name: textos.resultado.tituloDaQuestao(n, total) });
+const titulo = async (n: number, total = 5) => {
+  const achado = await screen.findByRole('heading', {
+    level: 2,
+    name: textos.resultado.tituloDaQuestao(n, total),
+  });
+  const revisao = achado.closest('details');
+  if (revisao && !revisao.open) {
+    fireEvent.click(screen.getByText(textos.resultado.verAsQuestoes(total)));
+  }
+  return achado;
+};
 const aberto = async (opcoes: Opcoes = {}) => {
   const chamadas = configurarServidor(opcoes);
   const aba = await abaLogada();
@@ -171,7 +180,7 @@ describe('o resultado de uma tentativa encerrada', () => {
     expect(screen.getByText(t.situacaoFinalizada)).toBeVisible();
     expect(screen.getByText(textos.tentativa.final.nota('2'))).toBeVisible();
     expect(screen.getByText(textos.tentativa.final.total('5'))).toBeVisible();
-    expect(screen.getByText(textos.tentativa.final.contagem('2', '2', '1'))).toBeVisible();
+    expect(screen.getByText(t.contagem('2', '2', '1'))).toBeVisible();
     // Questão 1: certa. Marcada B (certa), com a explicação e as seis marcas viradas em elementos.
     expect(screen.getByText(t.estado.certa)).toBeVisible();
     expect(screen.getByText(t.alternativa.suaCerta)).toBeVisible();
@@ -187,7 +196,7 @@ describe('o resultado de uma tentativa encerrada', () => {
 
     expect(screen.getByText(textos.tentativa.final.nota('4'))).toBeVisible();
     expect(screen.getByText(textos.tentativa.final.total('9'))).toBeVisible();
-    expect(screen.getByText(textos.tentativa.final.contagem('3', '1', '2'))).toBeVisible();
+    expect(screen.getByText(t.contagem('3', '1', '2'))).toBeVisible();
   });
 
   it('deve dizer "O tempo acabou" quando a tentativa EXPIROU', async () => {
@@ -231,6 +240,36 @@ describe('o resultado de uma tentativa encerrada', () => {
     renderizar(await abaLogada());
     await titulo(1, 1);
     expect(await screen.findByText(textos.questao.imagem.carregando)).toBeVisible();
+  });
+});
+
+describe('a revisao recolhida', () => {
+  it('deve comecar recolhida e abrir pelo botao "Ver todas"', async () => {
+    configurarServidor();
+    renderizar(await abaLogada());
+    const botao = await screen.findByText(t.verAsQuestoes(5));
+    const revisao = botao.closest('details')!;
+    expect(revisao.open).toBe(false);
+
+    await usuario().click(botao);
+
+    expect(revisao.open).toBe(true);
+  });
+
+  it('deve o cartao de "Para revisar" abrir a revisao na questao e levar o foco a ela', async () => {
+    configurarServidor();
+    renderizar(await abaLogada());
+
+    await usuario().click(
+      await screen.findByRole('button', { name: new RegExp(t.paraRevisar.emBranco('A')) }),
+    );
+
+    const questaoAberta = screen.getByRole('heading', {
+      level: 2,
+      name: t.tituloDaQuestao(3, 5),
+    });
+    await waitFor(() => expect(questaoAberta).toHaveFocus());
+    expect(questaoAberta.closest('details')!.open).toBe(true);
   });
 });
 

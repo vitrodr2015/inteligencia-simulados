@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { rotaDoResultado } from '../rotas';
 import { textos } from '../textos';
 import type { MotivoDeEncerramento, NotaDaTentativa } from './resultadoDoEnvio';
+import placar from '../estilos/placar.module.css';
 
 interface Propriedades {
   /** O id da tentativa, para o link "Ver resultado" (a revisão tem a sua própria rota, D280). */
@@ -27,16 +28,20 @@ export function TelaFinal({ tentativaId, motivo, nota, naoContadas }: Propriedad
   const t = textos.tentativa;
   return (
     <>
-      <h1 ref={tituloRef} tabIndex={-1}>
+      <h1 ref={tituloRef} tabIndex={-1} className={nota === null ? undefined : placar.titulo}>
         {motivo === 'EXPIRADA' ? t.final.tituloExpirada : t.final.tituloFinalizada}
       </h1>
       {motivo === 'EXPIRADA' && <p>{t.final.fraseExpirada}</p>}
       {nota === null ? (
         <p>{t.final.semNota}</p>
       ) : (
-        <>
-          <p>{t.final.nota(t.numero(nota.nota))}</p>
-          <p>{t.final.total(t.numero(nota.total))}</p>
+        <div className={`${placar.placar} ${placar.final}`}>
+          <p className={placar.nota} aria-hidden="true">
+            {t.numero(nota.nota)}
+            <span>/{t.numero(nota.total)}</span>
+          </p>
+          <p className={placar.oculto}>{t.final.nota(t.numero(nota.nota))}</p>
+          <p className={placar.oculto}>{t.final.total(t.numero(nota.total))}</p>
           <p>
             {t.final.contagem(
               t.numero(nota.acertos),
@@ -44,17 +49,19 @@ export function TelaFinal({ tentativaId, motivo, nota, naoContadas }: Propriedad
               t.numero(nota.emBranco),
             )}
           </p>
-        </>
+        </div>
       )}
       {naoContadas.length > 0 && (
         <p>{t.final.naoContadas(naoContadas.length, t.lista(naoContadas))}</p>
       )}
-      <p>
-        <Link to={rotaDoResultado(tentativaId)}>{textos.resultado.verResultado}</Link>
-      </p>
-      <p>
-        <Link to="/">{t.voltar}</Link>
-      </p>
+      <div className="acoesEmBotoes">
+        <Link className="botaoLink primario" to={rotaDoResultado(tentativaId)}>
+          {textos.resultado.verResultado}
+        </Link>
+        <Link className="botaoLink" to="/">
+          {t.voltar}
+        </Link>
+      </div>
     </>
   );
 }

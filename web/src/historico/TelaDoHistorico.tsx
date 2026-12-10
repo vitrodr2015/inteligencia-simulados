@@ -151,9 +151,6 @@ export function TelaDoHistorico() {
           {carregandoMais ? t.carregandoMais : t.carregarMais}
         </button>
       )}
-      <p>
-        <Link to={rotaDasProvas()}>{textos.resultado.voltarParaAsProvas}</Link>
-      </p>
     </>
   );
 }

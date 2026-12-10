@@ -6,7 +6,9 @@ import { ErroDaApi } from '../api/erro';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
+import estilos from './Acesso.module.css';
 import { Campo } from './Campo';
+import { Capa } from './Capa';
 import { mensagemGeral } from './mensagens';
 
 /** Só links http(s): o endereço vem da API, e `javascript:` nunca vira link. */
@@ -97,7 +99,8 @@ export function Cadastrar() {
   }
 
   return (
-    <>
+    <div className={estilos.tela}>
+      <Capa />
       <h1 tabIndex={-1}>{textos.cadastro.titulo}</h1>
       <form onSubmit={(evento) => void enviar(evento)} noValidate>
         {erroGeral && <p role="alert">{erroGeral}</p>}
@@ -183,13 +186,13 @@ export function Cadastrar() {
           )}
         </section>
 
-        <button type="submit" disabled={enviando || !termos.isSuccess}>
+        <button type="submit" className="primario" disabled={enviando || !termos.isSuccess}>
           {enviando ? textos.cadastro.enviando : textos.cadastro.enviar}
         </button>
       </form>
-      <p>
+      <p className={estilos.rodapeDoFormulario}>
         {textos.cadastro.jaTemConta} <Link to="/entrar">{textos.cadastro.entrar}</Link>
       </p>
-    </>
+    </div>
   );
 }

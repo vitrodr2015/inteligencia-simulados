@@ -28,7 +28,7 @@ export const ItemDaLista = forwardRef<HTMLHeadingElement, { item: ItemDoHistoric
         {acao === 'retomar' ? (
           <Link
             to={rotaDaProva(item.id)}
-            className={estilos.acao}
+            className={`${estilos.acao} ${estilos.retomar}`}
             aria-label={t.retomarProva(item.tituloDaProva)}
           >
             {t.retomar}

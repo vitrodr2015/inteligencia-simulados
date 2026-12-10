@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "Simulados ETEC",
-  "short_name": "Simulados",
+  "name": "gabarita",
+  "short_name": "gabarita",
   "description": "Simulados online para quem vai fazer a prova da ETEC.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "lang": "pt-BR",
   "dir": "ltr",
-  "theme_color": "#0b1f3a",
+  "theme_color": "#4f2db8",
   "background_color": "#ffffff",
   "categories": ["education"],
   "icons": [

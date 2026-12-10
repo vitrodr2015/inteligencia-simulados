@@ -350,40 +350,13 @@ describe('responder', () => {
     expect(s.puts[0]?.corpo).toEqual({ alternativa: 'C' });
   });
 
-  it('deve deixar em branco enviando null (e de novo, sem tempoGastoMs)', async () => {
+  it('deve não oferecer o botão "Deixar em branco"', async () => {
     const { aba } = await abaLogada();
-    const s = criarServidor();
-    renderizar(aba);
-    await titulo(1);
-    const usuario = digitando();
-    await usuario.click(radio('B'));
-    await waitFor(() => expect(estadoNaTela()).toContain(textos.tentativa.estado.salva));
-
-    await usuario.click(screen.getByRole('button', { name: textos.tentativa.deixarEmBranco }));
-
-    await waitFor(() => expect(estadoNaTela()).toContain(textos.tentativa.estado.salvaEmBranco));
-    expect(s.puts.map((p) => p.corpo)).toEqual([{ alternativa: 'B' }, { alternativa: null }]);
-    expect(screen.getAllByRole('radio').every((r) => !(r as HTMLInputElement).checked)).toBe(true);
-  });
-
-  it('deve não duplicar o envio num duplo clique em "Deixar em branco"', async () => {
-    const { aba } = await abaLogada();
-    const porta = criarPorta();
-    const s = criarServidor();
-    s.aoPut = async (_n, corpo, questaoId) => {
-      await porta.promessa;
-      return HttpResponse.json({ questaoId, alternativa: corpo.alternativa, tempoGastoMs: null });
-    };
+    criarServidor();
     renderizar(aba);
     await titulo(1);
 
-    await digitando().dblClick(
-      screen.getByRole('button', { name: textos.tentativa.deixarEmBranco }),
-    );
-    porta.abrir();
-    await waitFor(() => expect(estadoNaTela()).toContain(textos.tentativa.estado.salvaEmBranco));
-
-    expect(s.puts).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /deixar em branco/i })).not.toBeInTheDocument();
   });
 
   it('deve manter a escolha MAIS NOVA quando ela muda durante o envio, e a resposta velha tardia NÃO a sobrescreve', async () => {
@@ -496,7 +469,6 @@ describe('erros do envio, tratados por codigo', () => {
       `/tentativas/${ID}/resultado`,
     );
     expect(screen.getAllByRole('radio').every((r) => (r as HTMLInputElement).disabled)).toBe(true);
-    expect(screen.getByRole('button', { name: textos.tentativa.deixarEmBranco })).toBeDisabled();
     expect(itemDoMapa('Questão 1, não contada')).toBeInTheDocument();
     await waitFor(() => expect(s.gets).toBe(2)); // releu a tentativa
     expect(screen.queryByText(mensagemDoServidor)).not.toBeInTheDocument();
@@ -733,7 +705,7 @@ describe('troca de conta e perda de sessão (D243, D245, D257)', () => {
     await digitando().click(radio('A'));
     await waitFor(() => expect(estadoNaTela()).toContain(textos.tentativa.estado.reenviando(1)));
 
-    await digitando().click(screen.getByRole('link', { name: textos.tentativa.voltar }));
+    await digitando().click(screen.getByRole('link', { name: textos.tentativa.sairDaProva }));
     await screen.findByRole('heading', { level: 2, name: textos.provas.titulo });
     const antes = s.puts.length;
     await new Promise((resolver) => setTimeout(resolver, 1500));
@@ -879,6 +851,42 @@ describe('navegação, mapa e revisão', () => {
     expect(s.gets).toBe(1);
   });
 
+  it('deve pôr "Marcar para revisar" entre "Anterior" e "Próxima questão"', async () => {
+    const { aba } = await abaLogada();
+    criarServidor();
+    renderizar(aba);
+    await titulo(1);
+
+    const barra = screen.getByRole('group', { name: textos.tentativa.navegacao });
+    const botoes = [...barra.querySelectorAll(':scope > button')].map((b) => b.textContent);
+    expect(botoes).toEqual([
+      textos.tentativa.anterior,
+      textos.tentativa.marcarRevisar,
+      textos.tentativa.proxima,
+    ]);
+  });
+
+  it('deve mostrar a etiqueta "Revisar" só na questão marcada', async () => {
+    const { aba } = await abaLogada();
+    criarServidor();
+    renderizar(aba);
+    await titulo(1);
+    const usuario = digitando();
+    const etiqueta = () => screen.queryByText(textos.tentativa.etiquetaRevisar);
+    expect(etiqueta()).not.toBeInTheDocument();
+
+    await usuario.click(screen.getByRole('button', { name: textos.tentativa.marcarRevisar }));
+    expect(etiqueta()).toBeVisible();
+
+    await usuario.click(screen.getByRole('button', { name: textos.tentativa.proxima }));
+    expect(etiqueta()).not.toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: textos.tentativa.anterior }));
+    expect(etiqueta()).toBeVisible();
+
+    await usuario.click(screen.getByRole('button', { name: textos.tentativa.desmarcarRevisar }));
+    expect(etiqueta()).not.toBeInTheDocument();
+  });
+
   it('deve ligar o rádio ao enunciado e ao título (grupo nomeado) e usar rádios nativos', async () => {
     const { aba } = await abaLogada();
     criarServidor();
@@ -978,8 +986,7 @@ describe('o gabarito e a correção nunca aparecem (D252, D205)', () => {
     await usuario.click(radio('A'));
     await waitFor(() => expect(estadoNaTela()).toContain(textos.tentativa.estado.salva));
     expect(document.body.textContent).not.toMatch(proibido);
-    await usuario.click(screen.getByRole('button', { name: textos.tentativa.deixarEmBranco }));
-    await waitFor(() => expect(estadoNaTela()).toContain(textos.tentativa.estado.salvaEmBranco));
+    await usuario.click(screen.getByRole('button', { name: textos.tentativa.marcarRevisar }));
     expect(document.body.textContent).not.toMatch(proibido);
     expect(tudoNoDom()).not.toMatch(/aria-label="[^"]*(certa|errada)/i);
   });

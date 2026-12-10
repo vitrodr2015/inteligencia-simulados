@@ -1,9 +1,42 @@
-/* Mobile-first: uma coluna, texto de pelo menos 16 px, alvos de 44 px (alternativas com 48 px), sem rolagem horizontal. */
+/* A tela da prova, mobile-first: topo roxo (voltar, tempo, mapa e bolinhas), folha clara com a questão e o botão principal. */
 .prova {
-  /* Espaço para a barra inferior fixa, respeitando a área segura do aparelho. */
-  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  order: -1;
+  padding-bottom: env(safe-area-inset-bottom);
   overflow-wrap: anywhere;
   font-size: 1rem;
+}
+
+/* Durante a prova a tela é só dela: sem o cabeçalho e o rodapé do app; os avisos viram uma faixa embaixo. */
+:global(body):has(.prova) :global([data-cabecalho]),
+:global(body):has(.prova) :global([data-rodape]) {
+  display: none;
+}
+
+:global(body):has(.prova) :global([data-avisos]) {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 9;
+}
+
+:global(main):has(.prova) {
+  display: flex;
+  flex-direction: column;
+  max-width: 30rem;
+  padding-top: 0;
+}
+
+/* O título continua existindo (leitor de tela e foco), mas não aparece. */
+.tituloDaProva,
+.oculto,
+.progresso {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .barraSuperior {
@@ -11,34 +44,134 @@
   top: 0;
   z-index: 5;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.5rem 0;
-  background: var(--cor-fundo);
-  border-bottom: 1px solid var(--cor-borda-forte);
+  gap: var(--espaco-3);
+  margin: 0 calc(-1 * var(--espaco-4));
+  padding-top: var(--espaco-3);
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
 }
 
-.progresso {
+/* A borda arredondada da folha clara, por cima do roxo. */
+.barraSuperior::after {
+  content: '';
+  order: 2;
+  width: 100%;
+  height: 1.75rem;
+  border-radius: 2rem 2rem 0 0;
+  background: var(--cor-fundo-suave);
+}
+
+/* Os dois cantos de cima ficam por cima da barra: "Voltar" à esquerda e "Mapa" à direita. */
+.voltarNoTopo,
+.divulgacao {
+  position: fixed;
+  top: var(--espaco-3);
+  z-index: 7;
   margin: 0;
-  font-weight: 700;
 }
 
-/* O contador de tempo (D258). */
-.contador {
-  min-width: 5rem;
-  min-height: 1.5rem;
+.voltarNoTopo {
+  left: max(var(--espaco-4), calc(50% - 15rem + var(--espaco-4)));
+}
+
+.divulgacao {
+  right: max(var(--espaco-4), calc(50% - 15rem + var(--espaco-4)));
+}
+
+.voltarNoTopo a,
+.resumoDoMapa {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  min-height: var(--alvo-minimo);
+  color: var(--cor-sobre-primaria);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.resumoDoMapa {
+  list-style: none;
+}
+
+.resumoDoMapa::-webkit-details-marker {
+  display: none;
+}
+
+.voltarNoTopo a:focus-visible,
+.resumoDoMapa:focus-visible {
+  outline-color: var(--cor-foco-no-escuro);
+}
+
+/* Uma bolinha por questão: respondida em âmbar, a atual alongada, as outras só o contorno. */
+.bolinhas {
+  order: 1;
+  display: flex;
+  justify-content: center;
+  gap: var(--espaco-3);
+  width: 100%;
+  padding: 0 var(--espaco-4);
+}
+
+.bolinha,
+.bolinhaRespondida,
+.bolinhaAtual {
+  flex: 0 1 1.25rem;
+  height: 1.25rem;
+  border: 3px solid var(--cor-link-no-cabecalho);
+  border-radius: var(--raio-pilula);
+}
+
+.bolinhaRespondida {
+  border-color: var(--cor-destaque);
+  background: var(--cor-destaque);
+}
+
+.bolinhaAtual {
+  flex-basis: 3rem;
+  border-color: var(--cor-sobre-primaria);
+  background: var(--cor-sobre-primaria);
+}
+
+.barraDeProgresso {
+  order: 1;
+  appearance: none;
+  width: calc(100% - 2 * var(--espaco-4));
+  height: 0.75rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--raio-pilula);
+  background: var(--cor-link-no-cabecalho);
+}
+
+.barraDeProgresso::-webkit-progress-bar {
+  background: var(--cor-link-no-cabecalho);
+}
+
+.barraDeProgresso::-webkit-progress-value {
+  background: var(--cor-destaque);
+}
+
+.barraDeProgresso::-moz-progress-bar {
+  background: var(--cor-destaque);
+}
+
+/* O contador de tempo (D258), no centro do topo. */
+.contador {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--alvo-minimo);
+  text-align: center;
 }
 
 .tempo {
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  font-size: 1.125rem;
+  font-weight: 800;
+  font-size: 1.5rem;
+  color: var(--cor-destaque);
 }
 
 .alertaDeTempo {
@@ -50,13 +183,34 @@
   margin: 0.5rem 0;
 }
 
-.questao {
-  margin-top: 1rem;
+.aviso:empty {
+  margin: 0;
+}
+
+.cabecalhoDaQuestao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+  margin-bottom: var(--espaco-2);
+}
+
+.etiqueta {
+  margin: 0;
+  padding: 0.125rem 0.75rem;
+  border-radius: var(--raio-pilula);
+  background: var(--cor-fundo-ambar);
+  color: var(--cor-texto-ambar);
+  font-size: var(--fonte-pequena);
+  font-weight: 800;
 }
 
 .titulo {
-  margin: 0 0 0.75rem;
-  font-size: 1.125rem;
+  margin: 0;
+  color: var(--cor-primaria);
+  font-size: var(--fonte-pequena);
+  font-weight: 800;
 }
 
 .titulo:focus {
@@ -64,11 +218,8 @@
   outline-offset: 2px;
 }
 
-.acoes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 1rem 0 0.5rem;
+.questao {
+  margin: 0;
 }
 
 .botao {
@@ -77,52 +228,78 @@
   padding: 0.5rem 1rem;
 }
 
-.estado {
-  margin: 0.5rem 0;
-  min-height: 1.5rem;
-}
-
+/* "Anterior", "Marcar para revisar" no meio e o botão principal, em âmbar, à direita. */
 .barraInferior {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 6;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
-  padding-left: max(0.75rem, env(safe-area-inset-left));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
-  background: var(--cor-fundo);
-  border-top: 1px solid var(--cor-borda-forte);
+  gap: var(--espaco-2);
+  margin-top: var(--espaco-4);
 }
 
-.divulgacao {
+.barraInferior > button {
+  min-height: 3.5rem;
+  padding-inline: var(--espaco-3);
+  line-height: 1.2;
+}
+
+.barraInferior > .revisar {
   flex: 1;
+  font-size: var(--fonte-pequena);
+}
+
+.barraInferior > .revisar[aria-pressed='true'] {
+  border-color: var(--cor-texto-ambar);
+  background: var(--cor-fundo-ambar);
+  color: var(--cor-texto-ambar);
+  font-weight: 800;
+}
+
+.barraInferior > .avancar {
+  flex: 1;
+  font-weight: 800;
+}
+
+.avancar:not(:disabled),
+.avancar:hover:not(:disabled) {
+  background: var(--cor-destaque);
+  border-color: var(--cor-destaque);
+  color: var(--cor-texto);
+}
+
+/* O que se usa de vez em quando fica abaixo, discreto. */
+.extras {
   text-align: center;
 }
 
-.resumoDoMapa {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--alvo-minimo);
-  cursor: pointer;
+.extras .botao,
+.ouvir {
+  border-color: transparent;
+  background: transparent;
+  font-size: var(--fonte-pequena);
+  text-decoration: underline;
+}
+
+.estado {
+  margin: 0.5rem 0;
+  min-height: 1.5rem;
+  font-size: var(--fonte-pequena);
 }
 
 .painelDoMapa {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  max-height: 60dvh;
+  position: fixed;
+  top: 4rem;
+  right: max(var(--espaco-4), calc(50% - 15rem + var(--espaco-4)));
+  left: max(var(--espaco-4), calc(50% - 15rem + var(--espaco-4)));
+  max-height: 70dvh;
   overflow-y: auto;
-  padding: 0.75rem;
+  padding: var(--espaco-4);
+  border: 2px solid var(--cor-borda-forte);
+  border-radius: 1.25rem;
   background: var(--cor-fundo);
-  border-top: 1px solid var(--cor-borda-forte);
-  text-align: left;
+  color: var(--cor-texto);
+}
+
+.painelRecolhido {
+  display: none;
 }
 
 .mapa {
@@ -142,6 +319,7 @@
   width: 100%;
   min-height: var(--alvo-minimo);
   padding: 0.25rem;
+  border-radius: 1rem;
 }
 
 .itemDoMapa[aria-current='true'] {
@@ -169,5 +347,67 @@
   margin-top: 1rem;
   padding: 1rem;
   border: 2px solid var(--cor-foco);
-  border-radius: 0.5rem;
+  border-radius: 1.25rem;
+  background: var(--cor-fundo);
+}
+
+.confirmacao .acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}
+
+/* No celular: os botões ficam no rodapé, perto do polegar, e a confirmação sobe de baixo. */
+@media (max-width: 40rem) {
+  :global(html):has(.prova) {
+    scroll-padding-bottom: 6rem;
+  }
+
+  :global(main):has(.prova) {
+    min-height: 100dvh;
+    padding-bottom: var(--espaco-3);
+  }
+
+  .prova {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  /* O espaço que sobra é dividido em cima e embaixo da questão; os botões ficam no rodapé. */
+  .questao {
+    margin-block: auto;
+  }
+
+  .barraInferior {
+    position: sticky;
+    bottom: 0;
+    /* Acima da barra do topo: o "Mapa" mora dentro deste rodapé, mas aparece lá em cima. */
+    z-index: 6;
+    padding-block: var(--espaco-3) var(--espaco-1);
+    background: var(--cor-fundo-suave);
+  }
+
+  .confirmacao {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    max-height: 85dvh;
+    margin: 0;
+    padding: var(--espaco-5) var(--espaco-4) calc(var(--espaco-4) + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-width: 3px 0 0;
+    border-radius: 1.75rem 1.75rem 0 0;
+    box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--cor-texto) 55%, transparent);
+  }
+
+  .confirmacao .acoes {
+    flex-direction: column;
+  }
+
+  .confirmacao .acoes > button {
+    min-height: 3.25rem;
+  }
 }

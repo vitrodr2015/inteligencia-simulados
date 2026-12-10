@@ -12,7 +12,7 @@ html {
 
 body {
   margin: 0;
-  background: var(--cor-fundo);
+  background: var(--cor-fundo-suave);
   color: var(--cor-texto);
   font-family: var(--fonte-familia);
   font-size: var(--fonte-base);
@@ -66,9 +66,9 @@ textarea {
   display: block;
   width: 100%;
   min-height: var(--alvo-minimo);
-  padding: var(--espaco-2) var(--espaco-3);
-  border: 1px solid var(--cor-borda-forte);
-  border-radius: var(--raio-1);
+  padding: var(--espaco-2) var(--espaco-4);
+  border: 2px solid var(--cor-borda-forte);
+  border-radius: var(--raio-pilula);
   background: var(--cor-fundo);
   color: var(--cor-texto);
   font: inherit;
@@ -78,9 +78,9 @@ textarea {
 button {
   min-height: var(--alvo-minimo);
   min-width: var(--alvo-minimo);
-  padding: var(--espaco-2) var(--espaco-4);
-  border: 1px solid var(--cor-borda-forte);
-  border-radius: var(--raio-1);
+  padding: var(--espaco-2) var(--espaco-5);
+  border: 2px solid var(--cor-borda-forte);
+  border-radius: var(--raio-pilula);
   background: var(--cor-fundo);
   color: var(--cor-primaria);
   font: inherit;
@@ -114,6 +114,36 @@ button.perigo {
   background: var(--cor-perigo);
   border-color: var(--cor-perigo);
   color: var(--cor-sobre-perigo);
+}
+
+/* Link com cara de botão (continua sendo link: leva a outra tela). "primario" é a ação principal. */
+.acoesEmBotoes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  max-width: 24rem;
+  margin: var(--espaco-4) auto;
+}
+
+a.botaoLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--alvo-minimo);
+  padding: var(--espaco-2) var(--espaco-5);
+  border: 2px solid var(--cor-borda-forte);
+  border-radius: var(--raio-pilula);
+  background: var(--cor-fundo);
+  color: var(--cor-primaria);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+a.botaoLink.primario {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
 }
 
 summary {

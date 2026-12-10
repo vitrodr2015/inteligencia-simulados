@@ -4,7 +4,9 @@ import { ErroDaApi } from '../api/erro';
 import { useAutenticacao } from '../auth/ContextoDeAutenticacao';
 import { textos } from '../textos';
 import { useTitulo } from '../useTitulo';
+import estilos from './Acesso.module.css';
 import { Campo } from './Campo';
+import { Capa } from './Capa';
 import { mensagemGeral } from './mensagens';
 
 const ORDEM_DOS_CAMPOS = ['email', 'senha'];
@@ -64,8 +66,11 @@ export function Entrar() {
   const outraConta = estado.status === 'anonimo' && estado.aviso === 'outra-conta';
 
   return (
-    <>
-      <h1 tabIndex={-1}>{textos.entrar.titulo}</h1>
+    <div className={estilos.tela}>
+      <Capa />
+      <h1 tabIndex={-1} className={estilos.oculto}>
+        {textos.entrar.titulo}
+      </h1>
       {sessaoTerminou && <p role="status">{textos.sessao.terminou}</p>}
       {outraConta && <p role="status">{textos.sessao.outraConta}</p>}
       {cadastroConcluido && <p role="status">{textos.entrar.cadastroConcluido}</p>}
@@ -91,13 +96,13 @@ export function Entrar() {
           erro={errosDeCampo.senha}
           desabilitado={enviando}
         />
-        <button type="submit" disabled={enviando}>
+        <button type="submit" className="primario" disabled={enviando}>
           {enviando ? textos.entrar.enviando : textos.entrar.enviar}
         </button>
       </form>
-      <p>
+      <p className={estilos.rodapeDoFormulario}>
         {textos.entrar.semConta} <Link to="/cadastro">{textos.entrar.criarConta}</Link>
       </p>
-    </>
+    </div>
   );
 }

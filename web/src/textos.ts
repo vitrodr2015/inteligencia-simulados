@@ -3,12 +3,15 @@ import type { CodigoErro } from './api/erro';
 
 export const textos = {
   app: {
-    nome: 'Simulados ETEC',
+    nome: 'gabarita',
+    provas: 'Provas',
+    // O lema das telas de entrada; a última palavra sai em destaque.
+    lema: ['Marque.', 'Confira.', 'Gabarite.'] as const,
     pularParaOConteudo: 'Pular para o conteúdo',
     rodape: 'Simulados online para quem vai fazer a prova da ETEC.',
   },
   inicio: {
-    titulo: 'Bem-vindo aos Simulados ETEC',
+    titulo: 'Bem-vindo ao gabarita',
     introducao: 'Treine com provas cronometradas e veja a nota e o gabarito no fim.',
     termosTitulo: 'Termos de uso',
     termosCarregando: 'Carregando os termos de uso…',
@@ -22,7 +25,7 @@ export const textos = {
     senha: 'Senha',
     enviar: 'Entrar',
     enviando: 'Entrando…',
-    semConta: 'Ainda não tem conta?',
+    semConta: 'Primeira vez?',
     criarConta: 'Criar conta',
     cadastroConcluido: 'Cadastro feito! Agora entre com o seu e-mail e a sua senha.',
     credenciais: 'E-mail ou senha incorretos.',
@@ -65,6 +68,13 @@ export const textos = {
   },
   painel: {
     titulo: (nome: string) => `Olá, ${nome}`,
+    faltaPouco: (nome: string) => `${nome}, falta pouco para terminar.`,
+    suaConta: 'Sua conta',
+    emAndamento: 'Prova em andamento',
+    minutos: (n: number) => `${n} min`,
+    respondidas: (feitas: number, total: number) => `${feitas} de ${total} respondidas`,
+    continuarDaQuestao: (numero: number) => `Continuar da questão ${numero}`,
+    continuarAProva: 'Continuar a prova',
     sair: 'Sair',
     saindo: 'Saindo…',
     // A pergunta do logout com respostas ainda não enviadas (D274).
@@ -80,7 +90,8 @@ export const textos = {
     soAlunos: 'Este aplicativo é para alunos. Esta conta não tem provas para fazer aqui.',
   },
   provas: {
-    titulo: 'Provas',
+    canhoto: (n: number) => (n === 1 ? 'questão' : 'questões'),
+    titulo: 'Nova prova',
     carregando: 'Carregando as provas…',
     carregandoMais: 'Carregando mais provas…',
     vazio: 'Ainda não há provas publicadas.',
@@ -124,6 +135,19 @@ export const textos = {
   },
   // O resultado com gabarito e explicação (fatia 6a, D277 a D281).
   resultado: {
+    mandouBem: (nome: string) => `Mandou bem, ${nome}!`,
+    continue: (nome: string) => `Continue treinando, ${nome}!`,
+    voltarCurto: 'Voltar',
+    contagem: (certas: string, erradas: string, emBranco: string) =>
+      `${certas} ${certas === '1' ? 'certa' : 'certas'} · ${erradas} ${erradas === '1' ? 'errada' : 'erradas'} · ${emBranco} em branco`,
+    verAsQuestoes: (n: number) => (n === 1 ? 'Ver a questão' : `Ver todas as ${n} questões`),
+    paraRevisar: {
+      titulo: 'Para revisar',
+      seta: '›',
+      questao: (numero: number) => `Questão ${numero}`,
+      errada: (marcada: string, certa: string) => `✕ Você marcou ${marcada}, era ${certa}`,
+      emBranco: (certa: string) => `– Em branco, era ${certa}`,
+    },
     titulo: 'Resultado',
     carregando: 'Carregando o resultado…',
     verResultado: 'Ver resultado',
@@ -184,7 +208,7 @@ export const textos = {
   },
   pwa: {
     atualizacao: {
-      texto: 'Há uma nova versão do Simulados ETEC.',
+      texto: 'Há uma nova versão do gabarita.',
       atualizar: 'Atualizar agora',
       depois: 'Depois',
       agoraNao:
@@ -246,16 +270,19 @@ export const textos = {
     progresso: (numero: number, total: number) => `${numero} de ${total}`,
     tituloDaQuestao: (numero: number, total: number) => `Questão ${numero} de ${total}`,
     anterior: 'Anterior',
-    proxima: 'Próxima',
+    proxima: 'Próxima questão',
+    sairDaProva: 'Sair da prova',
+    voltarCurto: 'Sair',
+    mapaCurto: 'Mapa',
     navegacao: 'Navegação entre as questões',
     mapaNome: 'Mapa de questões',
     mapaResumo: (respondidas: number, total: number) =>
       `Mapa (${respondidas} de ${total} respondidas)`,
     legenda:
       '✓ respondida · ○ sem resposta · … enviando · ! erro no envio · ✗ não contada · ⚑ marcada para revisar',
-    deixarEmBranco: 'Deixar em branco',
     marcarRevisar: 'Marcar para revisar',
     desmarcarRevisar: 'Tirar a marca de revisão',
+    etiquetaRevisar: 'Revisar',
     tentarAgora: 'Tentar agora',
     contador: {
       rotulo: 'Tempo restante',
@@ -320,7 +347,7 @@ export const textos = {
     // O armazenamento em disco da fila (fatia 5a, D275).
     armazenamento: {
       falhou: 'As respostas não ficarão guardadas se você fechar esta página.',
-      bloqueado: 'Feche as outras abas do Simulados ETEC para continuar.',
+      bloqueado: 'Feche as outras abas do gabarita para continuar.',
     },
     // A confirmação em linha de "Finalizar prova" (D264, D265).
     finalizar: {
