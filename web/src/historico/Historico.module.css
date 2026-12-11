@@ -9,9 +9,10 @@
 }
 
 .item {
-  border: 1px solid var(--cor-borda-forte);
-  border-radius: 0.5rem;
+  border: 1px solid var(--cor-fundo-destaque);
+  border-radius: 1.25rem;
   padding: 1rem;
+  background: var(--cor-fundo);
 }
 
 .tituloDoItem {
@@ -23,7 +24,14 @@
   margin: 0.25rem 0;
 }
 
-.status {
+.item .status {
+  display: inline-block;
+  margin-right: var(--espaco-2);
+  padding: var(--espaco-1) var(--espaco-3);
+  border-radius: var(--raio-pilula);
+  background: var(--cor-fundo-destaque);
+  color: var(--cor-primaria);
+  font-size: var(--fonte-pequena);
   font-weight: 700;
 }
 
@@ -34,13 +42,78 @@
   min-height: var(--alvo-minimo);
   padding: 0.5rem 1rem;
   margin: 0.5rem 0.5rem 0 0;
-  border: 1px solid currentcolor;
-  border-radius: 0.25rem;
+  border: 2px solid var(--cor-primaria);
+  border-radius: var(--raio-pilula);
+  font-weight: 700;
   text-decoration: none;
+}
+
+.retomar {
+  border-color: var(--cor-destaque);
+  background: var(--cor-destaque);
+  color: var(--cor-texto);
 }
 
 .botao {
   min-height: var(--alvo-minimo);
   padding: 0.5rem 1rem;
   margin: 0.5rem 0.5rem 0 0;
+}
+
+/* No celular o cartão é compacto: título e data em cima; situação e nota à esquerda, a ação à direita. */
+@media (max-width: 40rem) {
+  .lista {
+    gap: var(--espaco-3);
+  }
+
+  .item {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: var(--espaco-3);
+    padding: var(--espaco-3) var(--espaco-4);
+  }
+
+  .item > * {
+    grid-column: 1;
+  }
+
+  .item > .tituloDoItem {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .item > p {
+    justify-self: start;
+    margin: 0.125rem 0;
+    font-size: var(--fonte-pequena);
+  }
+
+  .item > p:first-of-type {
+    grid-column: 1 / -1;
+  }
+
+  .item > .acao {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+    align-self: center;
+    margin: 0;
+  }
+}
+
+@media (max-width: 40rem) {
+  :global(main):has(.lista) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: calc(100dvh - 9.75rem);
+  }
+
+  :global(body):has(.lista) :global([data-rodape]) {
+    padding-block: 0 6rem;
+  }
+
+  :global(body):has(.lista) :global([data-rodape]) p {
+    display: none;
+  }
 }

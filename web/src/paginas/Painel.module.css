@@ -1,0 +1,164 @@
+/* O início: logo roxo no fundo claro, o círculo da conta no canto e o cartão da prova em andamento. */
+:global(body):has(.inicio) :global([data-cabecalho]) {
+  padding-inline: max(var(--espaco-4), calc(50% - 15rem + var(--espaco-4)));
+  background: transparent;
+}
+
+:global(body):has(.inicio) :global([data-cabecalho]) > a {
+  color: var(--cor-primaria);
+  font-size: var(--fonte-grande);
+}
+
+:global(body):has(.inicio) :global([data-cabecalho]) > a:focus-visible {
+  outline-color: var(--cor-foco);
+}
+
+:global(main):has(.inicio) {
+  max-width: 30rem;
+  padding-top: var(--espaco-2);
+}
+
+.chamada {
+  font-size: 1.875rem;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* No canto de cima da página, na altura do cabeçalho. */
+.conta {
+  position: absolute;
+  top: var(--espaco-2);
+  right: max(var(--espaco-4), calc(50% - 15rem + var(--espaco-4)));
+  text-align: right;
+}
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--alvo-minimo);
+  height: var(--alvo-minimo);
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
+  font-weight: 800;
+  list-style: none;
+}
+
+.avatar::-webkit-details-marker {
+  display: none;
+}
+
+.menuDaConta {
+  position: relative;
+  z-index: 9;
+  margin-top: var(--espaco-1);
+}
+
+.continuar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  margin-bottom: var(--espaco-5);
+  padding: 1.375rem;
+  border-radius: 1.75rem;
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
+}
+
+.cabecaDoCartao {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+  margin: 0;
+  font-size: var(--fonte-pequena);
+  font-weight: 700;
+}
+
+.minutos {
+  flex: none;
+  color: var(--cor-destaque);
+}
+
+.bolinhas {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espaco-1);
+}
+
+.bolinha,
+.bolinhaCheia,
+.bolinhaAtual {
+  flex: 0 1 2.625rem;
+  aspect-ratio: 1;
+  border: 3px solid var(--cor-link-no-cabecalho);
+  border-radius: 50%;
+}
+
+.bolinhaCheia {
+  border-color: var(--cor-destaque);
+  background: var(--cor-destaque);
+}
+
+.bolinhaAtual {
+  border-color: var(--cor-destaque);
+}
+
+.barra {
+  width: 100%;
+  height: 0.75rem;
+  accent-color: var(--cor-destaque);
+}
+
+.botaoContinuar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  border-radius: var(--raio-pilula);
+  background: var(--cor-destaque);
+  color: var(--cor-texto);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.botaoContinuar:focus-visible {
+  outline-color: var(--cor-foco-no-escuro);
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 40rem) {
+  .sobrenome {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :global(body):has(.inicio) :global([data-rodape]) p {
+    display: none;
+  }
+}
+
+/* No celular o conteúdo fica no meio da tela, entre o cabeçalho e o menu de baixo. */
+@media (max-width: 40rem) {
+  :global(main):has(.inicio) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: calc(100dvh - 9.75rem);
+  }
+
+  :global(body):has(.inicio) :global([data-rodape]) {
+    padding-block: 0 6rem;
+  }
+}

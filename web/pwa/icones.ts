@@ -1,11 +1,11 @@
 import { deflateSync } from 'node:zlib';
 
-// Os ícones PROVISÓRIOS do app (D283), desenhados por formas simples em Node puro (zlib, sem dependência): um quadrado azul-marinho
-// (#0b1f3a, a cor do cabeçalho do próprio app) com um ✓ (sinal de certo) branco desenhado como polígono. NÃO é o logotipo, o nome gráfico nem as
+// Os ícones PROVISÓRIOS do app (D283), desenhados por formas simples em Node puro (zlib, sem dependência): um quadrado roxo
+// (#4f2db8, a cor do cabeçalho do próprio app) com um ✓ (sinal de certo) branco desenhado como polígono. NÃO é o logotipo, o nome gráfico nem as
 // cores oficiais da ETEC ou do Centro Paula Souza. A arte DEFINITIVA é do responsável pelo produto: trocar os PNG de web/public/.
 // A saída é DETERMINÍSTICA (mesmos bytes sempre): a guarda confere que os PNG versionados são exatamente o que este código gera.
 
-export const COR_DE_FUNDO = [0x0b, 0x1f, 0x3a] as const;
+export const COR_DE_FUNDO = [0x4f, 0x2d, 0xb8] as const;
 const COR_DO_SIMBOLO = [0xff, 0xff, 0xff] as const;
 
 export interface PedidoDeIcone {
@@ -35,8 +35,8 @@ const VERTICES_DO_CHECK: readonly (readonly [number, number])[] = [
 ];
 
 /** O mesmo desenho, em SVG, escrito à mão (o favicon). Os pontos são os de `VERTICES_DO_CHECK`. */
-export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Simulados">
-  <rect width="100" height="100" rx="14" fill="#0b1f3a"/>
+export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="gabarita">
+  <rect width="100" height="100" rx="14" fill="#4f2db8"/>
   <polygon points="${VERTICES_DO_CHECK.map(([x, y]) => `${x},${y}`).join(' ')}" fill="#ffffff"/>
 </svg>
 `;

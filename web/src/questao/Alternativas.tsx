@@ -37,8 +37,13 @@ export function Alternativas({
             onChange={() => aoEscolher?.(letra)}
           />
           <span className={estilos.rotulo}>
-            <span className={estilos.letra}>{textos.questao.rotuloDaAlternativa(letra)}</span>{' '}
-            <Texto texto={texto} />
+            <span className={estilos.letra} aria-hidden="true">
+              {letra}
+            </span>
+            <span className={estilos.oculto}>{textos.questao.rotuloDaAlternativa(letra)}</span>{' '}
+            <span>
+              <Texto texto={texto} />
+            </span>
           </span>
         </label>
       ))}

@@ -445,7 +445,7 @@ describe('acessibilidade basica por papeis e nomes', () => {
 });
 
 describe('links de navegacao', () => {
-  it('deve mostrar "Historico" no cabecalho so para o aluno com sessao, e "Ver meu historico" no Painel', async () => {
+  it('deve mostrar "Historico" no cabecalho so para o aluno com sessao, tambem no Painel', async () => {
     servidor.use(http.get(PROVAS, () => HttpResponse.json(pagina([]) as never)));
     configurarServidor();
     const aba = await abaLogada();
@@ -453,10 +453,6 @@ describe('links de navegacao', () => {
 
     const cabecalho = await screen.findByRole('banner');
     expect(await within(cabecalho).findByRole('link', { name: t.linkDoCabecalho })).toHaveAttribute(
-      'href',
-      '/historico',
-    );
-    expect(screen.getByRole('link', { name: t.linkDoPainel })).toHaveAttribute(
       'href',
       '/historico',
     );
@@ -601,7 +597,9 @@ describe('cache do historico', () => {
     servidor.use(http.get(PROVAS, () => HttpResponse.json(pagina([]) as never)));
     const u = usuario();
     await waitFor(() => expect(itensDaLista()).toHaveLength(1));
-    await u.click(screen.getByRole('link', { name: textos.resultado.voltarParaAsProvas }));
+    // A volta às provas é pelo menu: a tela não repete um link próprio.
+    expect(screen.queryByRole('link', { name: textos.resultado.voltarParaAsProvas })).toBeNull();
+    await u.click(screen.getByRole('link', { name: textos.app.provas }));
     await screen.findByRole('heading', { level: 1, name: /Olá/ });
     expect(consultas.getQueryData(chaveDoHistorico(USUARIO_FICTICIO.id))).toBeDefined();
 
@@ -700,15 +698,18 @@ describe('invalidacao ao iniciar uma tentativa', () => {
       false,
     );
 
-    await u.click(
-      await screen.findByRole('button', { name: textos.provas.iniciarProva('Prova fictícia') }),
-    );
+    const iniciar = await screen.findByRole('button', {
+      name: textos.provas.iniciarProva('Prova fictícia'),
+    });
+    await waitFor(() => expect(chamadas.lista).toBe(1)); // a leitura do cartão "Continuar" ao abrir o início
+
+    await u.click(iniciar);
 
     await waitFor(() =>
       expect(consultas.getQueryState(chaveDoHistorico(USUARIO_FICTICIO.id))?.isInvalidated).toBe(
         true,
       ),
     );
-    expect(chamadas.lista).toBe(0); // sem pré-busca do histórico
+    expect(chamadas.lista).toBe(1); // sem pré-busca do histórico: nada além da leitura do início
   });
 });

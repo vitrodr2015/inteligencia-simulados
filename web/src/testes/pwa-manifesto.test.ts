@@ -16,14 +16,14 @@ describe('manifest.webmanifest', () => {
   it('deve ter os campos de identidade combinados', () => {
     expect(manifesto).toMatchObject({
       id: '/',
-      name: 'Simulados ETEC',
-      short_name: 'Simulados',
+      name: 'gabarita',
+      short_name: 'gabarita',
       start_url: '/',
       scope: '/',
       display: 'standalone',
       lang: 'pt-BR',
       dir: 'ltr',
-      theme_color: '#0b1f3a',
+      theme_color: '#4f2db8',
       background_color: '#ffffff',
     });
   });
@@ -69,7 +69,7 @@ describe('manifest.webmanifest', () => {
 describe('index.html', () => {
   it('deve ligar o manifesto, a cor do tema, o favicon e o icone da Apple', () => {
     expect(indice).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
-    expect(indice).toContain('<meta name="theme-color" content="#0b1f3a" />');
+    expect(indice).toContain('<meta name="theme-color" content="#4f2db8" />');
     expect(indice).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />');
     expect(indice).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
   });

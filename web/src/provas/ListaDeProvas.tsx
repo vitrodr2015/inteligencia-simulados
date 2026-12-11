@@ -122,34 +122,47 @@ export function ListaDeProvas() {
 
       {provas.length > 0 && (
         <>
-          <p>{textos.provas.total(provas.length, total)}</p>
+          <p className={estilos.oculto}>{textos.provas.total(provas.length, total)}</p>
           <ul className={estilos.lista}>
             {provas.map((prova) => {
               const aviso = avisos[prova.id];
               return (
                 <li key={prova.id} className={estilos.item}>
-                  <h3>{prova.titulo}</h3>
-                  <p>{resumoDaProva(prova).join(' · ')}</p>
-                  <button
-                    type="button"
-                    className={estilos.botao}
-                    aria-label={textos.provas.iniciarProva(prova.titulo)}
-                    disabled={iniciandoId !== null}
-                    onClick={() => void iniciar(prova)}
-                  >
-                    {iniciandoId === prova.id ? textos.provas.iniciando : textos.provas.iniciar}
-                  </button>
-                  {aviso && (
-                    <div role="alert">
-                      <p>{aviso.mensagem}</p>
-                      {aviso.retomarId !== null && (
-                        // Navegar é um LINK para o leitor de tela, com a aparência de botão.
-                        <Link to={`/tentativas/${aviso.retomarId}`} className={estilos.retomar}>
-                          {textos.provas.retomar}
-                        </Link>
-                      )}
-                    </div>
-                  )}
+                  {/* O canhoto é enfeite: a quantidade de questões já está no resumo, em texto. */}
+                  <div className={estilos.canhoto} aria-hidden="true">
+                    <strong>{prova.quantidadeQuestoes}</strong>
+                    {textos.provas.canhoto(prova.quantidadeQuestoes)}
+                  </div>
+                  <div className={estilos.corpo}>
+                    <h3>{prova.titulo}</h3>
+                    <p className={estilos.oculto}>{resumoDaProva(prova).join(' · ')}</p>
+                    <p aria-hidden="true">{textos.provas.duracao(prova.duracaoMinutos)}</p>
+                    {/* O botão cobre o ingresso inteiro; a bolinha à direita é o desenho dele. */}
+                    <button
+                      type="button"
+                      className={estilos.iniciar}
+                      aria-label={textos.provas.iniciarProva(prova.titulo)}
+                      disabled={iniciandoId !== null}
+                      onClick={() => void iniciar(prova)}
+                    >
+                      <span
+                        className={iniciandoId === prova.id ? estilos.iniciando : estilos.oculto}
+                      >
+                        {iniciandoId === prova.id ? textos.provas.iniciando : textos.provas.iniciar}
+                      </span>
+                    </button>
+                    {aviso && (
+                      <div role="alert">
+                        <p>{aviso.mensagem}</p>
+                        {aviso.retomarId !== null && (
+                          // Navegar é um LINK para o leitor de tela, com a aparência de botão.
+                          <Link to={`/tentativas/${aviso.retomarId}`} className={estilos.retomar}>
+                            {textos.provas.retomar}
+                          </Link>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </li>
               );
             })}

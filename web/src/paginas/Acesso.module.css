@@ -1,0 +1,126 @@
+/* Telas de entrar e criar conta: a capa roxa continua o cabeçalho e o formulário fica numa coluna estreita. */
+/* A capa continua o cabeçalho (o logo) na largura toda; o formulário fica numa coluna estreita. */
+:global(body):has(.capa) :global([data-cabecalho]) {
+  padding-top: var(--espaco-4);
+}
+
+:global(body):has(.capa) :global([data-cabecalho]) > a {
+  font-size: 1.25rem;
+}
+
+:global(main):has(.capa) {
+  max-width: none;
+  padding-top: 0;
+}
+
+.tela > :not(.capa) {
+  max-width: 24rem;
+  margin-inline: auto;
+}
+
+.capa {
+  margin: 0 calc(-1 * var(--espaco-4)) var(--espaco-5);
+  padding: 2.5rem max(var(--espaco-5), calc(50% - 12rem)) 3.5rem;
+  border-radius: 0 0 50% 50% / 0 0 3rem 3rem;
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.lema {
+  margin: 0 0 var(--espaco-5);
+  font-size: clamp(1.75rem, 11vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.lema span {
+  display: block;
+}
+
+.lema span:last-child {
+  color: var(--cor-destaque);
+}
+
+.bolinhas {
+  display: flex;
+  gap: var(--espaco-3);
+}
+
+.bolinhas span {
+  width: min(2rem, 10vw);
+  aspect-ratio: 1;
+  border: 3px solid var(--cor-sobre-primaria);
+  border-radius: 50%;
+}
+
+.bolinhas span:nth-child(3) {
+  border-color: var(--cor-destaque);
+  background: var(--cor-destaque);
+}
+
+.tela form > div {
+  margin-bottom: var(--espaco-4);
+}
+
+.tela form button[type='submit'] {
+  width: 100%;
+  min-height: 3.5rem;
+}
+
+.rodapeDoFormulario {
+  text-align: center;
+}
+
+/* No celular a capa encolhe para o formulário caber sem rolar. */
+@media (max-width: 40rem) {
+  :global(main):has(.capa) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 4.25rem);
+  }
+
+  .tela {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .tela > :not(.capa, .oculto) {
+    width: 100%;
+  }
+
+  .tela > h1 + * {
+    margin-top: auto;
+  }
+
+  .tela > :last-child {
+    margin-bottom: auto;
+  }
+
+  .capa {
+    margin-bottom: var(--espaco-4);
+    padding-block: clamp(1rem, 5dvh, 2.5rem) clamp(2.25rem, 7dvh, 3.5rem);
+  }
+
+  .lema {
+    margin-bottom: var(--espaco-3);
+    font-size: clamp(1.5rem, 8vw, 2.125rem);
+  }
+
+  .bolinhas span {
+    width: 1.5rem;
+  }
+
+  :global(body):has(.capa) :global([data-rodape]) {
+    display: none;
+  }
+}

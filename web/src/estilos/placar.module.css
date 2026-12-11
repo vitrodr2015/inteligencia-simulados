@@ -1,0 +1,113 @@
+/* O topo roxo com a nota grande, usado no resultado e na tela final. O título continua o cabeçalho do app. */
+/* O placar continua o cabeçalho do app; "Voltar" fica no alto dele. */
+
+/* No resultado o placar encosta no cabeçalho (o título visível dele é o próprio placar). */
+:global(main):has(.chamada) {
+  padding-top: 0;
+}
+
+.voltar {
+  position: absolute;
+  top: 3.75rem;
+  left: max(var(--espaco-4), calc(50% - 22rem + var(--espaco-4)));
+  margin: 0;
+}
+
+.voltar a {
+  display: flex;
+  align-items: center;
+  min-height: var(--alvo-minimo);
+  color: var(--cor-sobre-primaria);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.voltar a:focus-visible {
+  outline-color: var(--cor-foco-no-escuro);
+}
+
+.placar .chamada {
+  padding-top: 3rem;
+  font-size: var(--fonte-grande);
+  font-weight: 800;
+}
+
+.titulo {
+  margin: calc(-1 * var(--espaco-5)) calc(-1 * var(--espaco-4)) 0;
+  padding: var(--espaco-4) var(--espaco-4) var(--espaco-2);
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
+  font-size: var(--fonte-grande);
+  text-align: center;
+}
+
+.titulo:focus-visible {
+  outline-color: var(--cor-foco-no-escuro);
+  outline-offset: -3px;
+}
+
+.placar {
+  margin: 0 calc(-1 * var(--espaco-4)) var(--espaco-5);
+  /* O respiro no topo impede que a margem do primeiro parágrafo abra uma fresta sob o título. */
+  padding: var(--espaco-1) var(--espaco-4) 2.5rem;
+  border-radius: 0 0 50% 50% / 0 0 3rem 3rem;
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
+  text-align: center;
+}
+
+.placar p {
+  margin: var(--espaco-1) 0;
+}
+
+.placar .nota {
+  color: var(--cor-destaque);
+  font-size: clamp(3.5rem, 22vw, 5.5rem);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.nota span {
+  color: var(--cor-sobre-primaria);
+  font-size: 0.4em;
+}
+
+/* A nota e o total por extenso são para o leitor de tela: o número grande é só desenho. */
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* No celular, a tela de prova enviada ocupa a altura toda: placar no centro e botões embaixo. */
+@media (max-width: 40rem) {
+  :global(main):has(.final) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 3.75rem);
+  }
+
+  :global(body):has(.final) :global([data-rodape]) {
+    display: none;
+  }
+
+  .placar.final {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-block: var(--espaco-5) 3.5rem;
+  }
+
+  .placar.final .nota {
+    font-size: clamp(5rem, 34vw, 9rem);
+  }
+
+  :global(main):has(.final) > :global(.acoesEmBotoes) {
+    width: 100%;
+    margin-block: 0;
+  }
+}

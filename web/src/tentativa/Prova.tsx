@@ -21,6 +21,7 @@ import estilos from './Prova.module.css';
 
 const ID_DO_TITULO = 'titulo-da-questao';
 const ID_DO_ENUNCIADO = 'enunciado-da-questao';
+const MAXIMO_DE_BOLINHAS = 10;
 
 /** Quantas respostas ainda aguardam envio por falta de conexão (D257). */
 function contarSemConexao(fila: FilaDeRespostas, ids: readonly string[]): number {
@@ -210,6 +211,30 @@ export function Prova({
     <div className={estilos.prova}>
       <div className={estilos.barraSuperior}>
         <p className={estilos.progresso}>{textos.tentativa.progresso(posicao + 1, total)}</p>
+        {/* Reforço visual do progresso (o texto acima já diz a posição): bolinhas em prova curta, barra em prova longa. */}
+        {total <= MAXIMO_DE_BOLINHAS ? (
+          <div className={estilos.bolinhas} aria-hidden="true">
+            {questoes.map((q, i) => (
+              <span
+                key={q.questaoId}
+                className={
+                  i === posicao
+                    ? estilos.bolinhaAtual
+                    : estaRespondida(fila.estadoDe(q.questaoId))
+                      ? estilos.bolinhaRespondida
+                      : estilos.bolinha
+                }
+              />
+            ))}
+          </div>
+        ) : (
+          <progress
+            className={estilos.barraDeProgresso}
+            max={total}
+            value={posicao + 1}
+            aria-hidden="true"
+          />
+        )}
         {/* O contador: role="timer" e SEM aria-live (não fala a cada segundo); os anúncios ficam em outra região. */}
         <div
           className={estilos.contador}
@@ -235,15 +260,6 @@ export function Prova({
       <p role="status" aria-live="polite" className={estilos.aviso} data-anuncios-de-tempo="">
         {textoDaFase}
       </p>
-      {restanteS !== null && (
-        <button
-          type="button"
-          className={estilos.botao}
-          onClick={() => setMensagemDeTempo(textos.tentativa.contador.restam(restanteS))}
-        >
-          {textos.tentativa.contador.ouvir}
-        </button>
-      )}
 
       <p role="status" aria-live="polite" className={estilos.aviso}>
         {semConexao > 0 ? textos.tentativa.semConexao(semConexao) : ''}
@@ -255,8 +271,14 @@ export function Prova({
               ? textos.tentativa.fim.terminouDoAluno
               : textos.tentativa.fim.terminou}
           </p>
-          <Link to={rotaDoResultado(tentativa.id)}>{textos.resultado.verResultado}</Link>{' '}
-          <Link to="/">{textos.tentativa.voltar}</Link>
+          <div className="acoesEmBotoes">
+            <Link className="botaoLink primario" to={rotaDoResultado(tentativa.id)}>
+              {textos.resultado.verResultado}
+            </Link>
+            <Link className="botaoLink" to="/">
+              {textos.tentativa.voltar}
+            </Link>
+          </div>
         </div>
       )}
       {fase === 'falhou' && (
@@ -278,18 +300,26 @@ export function Prova({
                 {textos.tentativa.fim.tentarDeNovo}
               </button>
             )}
-          <p>
-            <Link to="/">{textos.tentativa.voltar}</Link>
-          </p>
+          <div className="acoesEmBotoes">
+            <Link className="botaoLink" to="/">
+              {textos.tentativa.voltar}
+            </Link>
+          </div>
         </div>
       )}
       {encerramento !== null && fase !== 'terminou' && (
-        <p role="alert" className={estilos.aviso}>
-          {encerramento.motivo === 'EXPIRADA'
-            ? textos.tentativa.tempoEsgotado
-            : textos.tentativa.encerrada}{' '}
-          <Link to={rotaDoResultado(tentativa.id)}>{textos.resultado.verResultado}</Link>
-        </p>
+        <div role="alert" className={estilos.aviso}>
+          <p>
+            {encerramento.motivo === 'EXPIRADA'
+              ? textos.tentativa.tempoEsgotado
+              : textos.tentativa.encerrada}
+          </p>
+          <div className="acoesEmBotoes">
+            <Link className="botaoLink primario" to={rotaDoResultado(tentativa.id)}>
+              {textos.resultado.verResultado}
+            </Link>
+          </div>
+        </div>
       )}
       {questaoSumiu && (
         <p role="alert" className={estilos.aviso}>
@@ -298,9 +328,17 @@ export function Prova({
       )}
 
       <section aria-labelledby={ID_DO_TITULO} className={estilos.questao}>
-        <h2 id={ID_DO_TITULO} ref={tituloRef} tabIndex={-1} className={estilos.titulo}>
-          {textos.tentativa.tituloDaQuestao(posicao + 1, total)}
-        </h2>
+        <div className={estilos.cabecalhoDaQuestao}>
+          <h2 id={ID_DO_TITULO} ref={tituloRef} tabIndex={-1} className={estilos.titulo}>
+            {textos.tentativa.tituloDaQuestao(posicao + 1, total)}
+          </h2>
+          {marcada && (
+            <p className={estilos.etiqueta}>
+              <span aria-hidden="true">{textos.tentativa.simbolo.marcada} </span>
+              {textos.tentativa.etiquetaRevisar}
+            </p>
+          )}
+        </div>
         <TextoDeApoio questao={questao} />
         <Enunciado questao={questao} id={ID_DO_ENUNCIADO} />
         <ImagemDaQuestao
@@ -319,38 +357,6 @@ export function Prova({
           aoEscolher={(letra) => fila.registrar(questao.questaoId, letra)}
           desabilitado={travada}
         />
-
-        <div className={estilos.acoes}>
-          <button
-            type="button"
-            className={estilos.botao}
-            disabled={travada}
-            onClick={() => fila.registrar(questao.questaoId, null)}
-          >
-            {textos.tentativa.deixarEmBranco}
-          </button>
-          <button
-            type="button"
-            className={estilos.botao}
-            aria-pressed={marcada}
-            onClick={() => alternarRevisao(questao.questaoId)}
-          >
-            {marcada ? textos.tentativa.desmarcarRevisar : textos.tentativa.marcarRevisar}
-          </button>
-        </div>
-
-        <p role="status" aria-live="polite" className={estilos.estado}>
-          {textoDoEstado(info)}
-        </p>
-        {podeReenviar && !travada && (
-          <button
-            type="button"
-            className={estilos.botao}
-            onClick={() => fila.tentarAgora(questao.questaoId)}
-          >
-            {textos.tentativa.tentarAgora}
-          </button>
-        )}
       </section>
 
       {confirmacaoAberta && (
@@ -380,9 +386,13 @@ export function Prova({
           onToggle={(evento) => setMapaAberto(evento.currentTarget.open)}
         >
           <summary className={estilos.resumoDoMapa}>
-            {textos.tentativa.mapaResumo(respondidas, total)}
+            <span className={estilos.oculto}>
+              {textos.tentativa.mapaResumo(respondidas, total)}
+            </span>
+            <span aria-hidden="true">{textos.tentativa.mapaCurto}</span>
           </summary>
-          <div className={estilos.painelDoMapa}>
+          {/* Com a confirmação aberta o painel se recolhe, para não cobrir os botões dela. */}
+          <div className={confirmacaoAberta ? estilos.painelRecolhido : estilos.painelDoMapa}>
             <MapaDeQuestoes
               questoes={questoes}
               fila={fila}
@@ -400,18 +410,50 @@ export function Prova({
             </button>
           </div>
         </details>
+        <button
+          type="button"
+          className={estilos.revisar}
+          aria-pressed={marcada}
+          onClick={() => alternarRevisao(questao.questaoId)}
+        >
+          {marcada ? textos.tentativa.desmarcarRevisar : textos.tentativa.marcarRevisar}
+        </button>
         {posicao === total - 1 ? (
           <button
             type="button"
-            className={estilos.botao}
+            className={estilos.avancar}
             disabled={!podeFinalizar}
             onClick={abrirConfirmacao}
           >
             {textos.tentativa.finalizar.botao}
           </button>
         ) : (
-          <button type="button" className={estilos.botao} onClick={() => irPara(posicao + 1)}>
+          <button type="button" className={estilos.avancar} onClick={() => irPara(posicao + 1)}>
             {textos.tentativa.proxima}
+          </button>
+        )}
+      </div>
+
+      <div className={estilos.extras}>
+        <p role="status" aria-live="polite" className={estilos.estado}>
+          {textoDoEstado(info)}
+        </p>
+        {podeReenviar && !travada && (
+          <button
+            type="button"
+            className={estilos.botao}
+            onClick={() => fila.tentarAgora(questao.questaoId)}
+          >
+            {textos.tentativa.tentarAgora}
+          </button>
+        )}
+        {restanteS !== null && (
+          <button
+            type="button"
+            className={estilos.ouvir}
+            onClick={() => setMensagemDeTempo(textos.tentativa.contador.restam(restanteS))}
+          >
+            {textos.tentativa.contador.ouvir}
           </button>
         )}
       </div>

@@ -17,6 +17,7 @@ import { juntar, type ResultadoParaTela } from './paraResultado';
 import { resultadoDaBusca, type ResultadoDaBusca } from './resultadoDaBusca';
 import { Revisao } from './Revisao';
 import estilos from './Resultado.module.css';
+import placar from '../estilos/placar.module.css';
 
 /**
  * A tela do resultado (D277). Fluxo: o GET da tentativa vem PRIMEIRO e sempre fresco; só com FINALIZADA ou EXPIRADA liga o GET do
@@ -67,7 +68,11 @@ export function TelaDoResultado({ id }: { id: string }) {
 
   return (
     <>
-      <h1 ref={tituloRef} tabIndex={-1}>
+      <h1
+        ref={tituloRef}
+        tabIndex={-1}
+        className={busca?.tipo === 'carregado' ? placar.oculto : undefined}
+      >
         {textos.resultado.titulo}
       </h1>
       {busca === null ? (
@@ -77,16 +82,25 @@ export function TelaDoResultado({ id }: { id: string }) {
       ) : (
         <Aviso busca={busca} id={id} aoTentarDeNovo={tentarDeNovo} />
       )}
-      <p>
-        <Link to={rotaDasProvas()}>{textos.resultado.voltarParaAsProvas}</Link>
-      </p>
-      <p>
-        <Link to={rotaDoHistorico()}>
+      {busca?.tipo === 'carregado' && (
+        <p className={placar.voltar}>
+          <Link to={rotaDasProvas()} aria-label={textos.resultado.voltarParaAsProvas}>
+            {textos.resultado.voltarCurto}
+          </Link>
+        </p>
+      )}
+      <div className="acoesEmBotoes">
+        <Link className="botaoLink" to={rotaDoHistorico()}>
           {veioDoHistorico
             ? textos.resultado.voltarParaOHistorico
             : textos.resultado.verMeuHistorico}
         </Link>
-      </p>
+        {busca?.tipo !== 'carregado' && (
+          <Link className="botaoLink" to={rotaDasProvas()}>
+            {textos.resultado.voltarParaAsProvas}
+          </Link>
+        )}
+      </div>
     </>
   );
 }
@@ -105,9 +119,11 @@ function Aviso({
     return (
       <>
         <p role="status">{t.ainda}</p>
-        <p>
-          <Link to={rotaDaProva(id)}>{t.voltarParaAProva}</Link>
-        </p>
+        <div className="acoesEmBotoes">
+          <Link className="botaoLink primario" to={rotaDaProva(id)}>
+            {t.voltarParaAProva}
+          </Link>
+        </div>
       </>
     );
   }
@@ -131,6 +147,9 @@ function Aviso({
 
 function Corpo({ tentativa, resultado }: { tentativa: Tentativa; resultado: ResultadoParaTela }) {
   const t = textos.tentativa;
+  const { estado } = useAutenticacao();
+  const nome = estado.status === 'logado' ? (estado.usuario.nome.trim().split(/\s+/)[0] ?? '') : '';
+  const foiBem = resultado.nota * 2 >= resultado.total;
   const questoes = useMemo(
     () => [...tentativa.questoes].sort((a, b) => a.ordem - b.ordem).map(paraTela),
     [tentativa.questoes],
@@ -138,20 +157,29 @@ function Corpo({ tentativa, resultado }: { tentativa: Tentativa; resultado: Resu
   const revisao = useMemo(() => juntar(questoes, resultado), [questoes, resultado]);
   return (
     <>
-      <p>
-        {tentativa.status === 'EXPIRADA'
-          ? textos.resultado.situacaoExpirada
-          : textos.resultado.situacaoFinalizada}
-      </p>
-      <p>{t.final.nota(t.numero(resultado.nota))}</p>
-      <p>{t.final.total(t.numero(resultado.total))}</p>
-      <p>
-        {t.final.contagem(
-          t.numero(resultado.acertos),
-          t.numero(resultado.erros),
-          t.numero(resultado.emBranco),
-        )}
-      </p>
+      <div className={placar.placar}>
+        <p className={placar.chamada}>
+          {foiBem ? textos.resultado.mandouBem(nome) : textos.resultado.continue(nome)}
+        </p>
+        <p className={placar.nota} aria-hidden="true">
+          {t.numero(resultado.nota)}
+          <span>/{t.numero(resultado.total)}</span>
+        </p>
+        <p className={placar.oculto}>{t.final.nota(t.numero(resultado.nota))}</p>
+        <p className={placar.oculto}>{t.final.total(t.numero(resultado.total))}</p>
+        <p>
+          {textos.resultado.contagem(
+            t.numero(resultado.acertos),
+            t.numero(resultado.erros),
+            t.numero(resultado.emBranco),
+          )}
+        </p>
+        <p className={tentativa.status === 'EXPIRADA' ? undefined : placar.oculto}>
+          {tentativa.status === 'EXPIRADA'
+            ? textos.resultado.situacaoExpirada
+            : textos.resultado.situacaoFinalizada}
+        </p>
+      </div>
       {revisao.divergente && <p role="status">{textos.resultado.divergencia}</p>}
       <Revisao revisao={revisao} />
     </>

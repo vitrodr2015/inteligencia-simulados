@@ -1,18 +1,24 @@
 /* Tokens de design (D290). ÚNICO lugar onde existem cores literais: o resto do CSS usa var(--...). O teste de contraste lê este arquivo
-   e confere os pares de cor da tabela dele (web/src/testes/contraste.test.ts). Acabamento mínimo e neutro, não a identidade visual. */
+   e confere os pares de cor da tabela dele (web/src/testes/contraste.test.ts). Identidade "gabarita": roxo com destaque âmbar (provisória; nunca a da ETEC ou do Centro Paula Souza). */
 :root {
   /* Cores: sempre em #rrggbb (o teste as lê). */
   --cor-fundo: #ffffff;
-  --cor-fundo-suave: #f4f6f9;
-  --cor-texto: #111827;
-  --cor-texto-secundario: #3b4a5f;
-  --cor-primaria: #0b1f3a;
+  --cor-fundo-suave: #f6f4fc;
+  --cor-fundo-destaque: #eee9fb;
+  /* O canhoto âmbar, alternado com o roxo. */
+  --cor-fundo-ambar: #fff1d6;
+  --cor-texto-ambar: #7a4200;
+  --cor-texto: #1b1635;
+  --cor-texto-secundario: #565073;
+  --cor-primaria: #4f2db8;
   --cor-sobre-primaria: #ffffff;
-  --cor-link: #0b4fa8;
-  --cor-link-no-cabecalho: #d6e4ff;
-  --cor-borda-forte: #66758a;
-  --cor-foco: #1b5fbf;
-  --cor-foco-no-escuro: #ffd166;
+  --cor-link: #4f2db8;
+  --cor-link-no-cabecalho: #eee9fb;
+  --cor-borda-forte: #7a719e;
+  --cor-foco: #4f2db8;
+  --cor-foco-no-escuro: #ffb224;
+  /* A bolinha do gabarito, a assinatura da marca. */
+  --cor-destaque: #ffb224;
   --cor-sucesso: #14663a;
   --cor-erro: #a61b1b;
   --cor-perigo: #a61b1b;
@@ -20,8 +26,8 @@
   --cor-aviso-fundo: #fff6d6;
   --cor-aviso-texto: #3a2f00;
   --cor-aviso-borda: #8a6d00;
-  --cor-desabilitado-fundo: #e6e9ee;
-  --cor-desabilitado-texto: #5b6573;
+  --cor-desabilitado-fundo: #e8e4f4;
+  --cor-desabilitado-texto: #565073;
 
   /* Espaçamentos, raios e fontes (a pilha é a do sistema: a CSP só permite 'self'). */
   --espaco-1: 0.25rem;
@@ -31,6 +37,7 @@
   --espaco-5: 1.5rem;
   --raio-1: 0.25rem;
   --raio-2: 0.5rem;
+  --raio-pilula: 999px;
   --fonte-base: 1rem;
   --fonte-pequena: 0.875rem;
   --fonte-grande: 1.125rem;
@@ -42,5 +49,5 @@
   --anel-largura: 3px;
   /* Altura reservada para a barra fixa do topo da prova (uma linha mais a do alerta de tempo, que pode quebrar em 360 px / zoom) mais uma folga.
      Todo título que recebe foco usa isto em scroll-margin-top: o foco rola até logo abaixo da barra, nunca para trás dela. */
-  --altura-barra: 4.5rem;
+  --altura-barra: 6.5rem;
 }

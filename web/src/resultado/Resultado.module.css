@@ -5,6 +5,82 @@
   font-size: 1rem;
 }
 
+.tituloParaRevisar {
+  margin: 0 0 var(--espaco-2);
+  font-size: var(--fonte-grande);
+  font-weight: 800;
+}
+
+.paraRevisar {
+  display: grid;
+  gap: var(--espaco-2);
+  margin: 0 0 var(--espaco-5);
+  padding: 0;
+  list-style: none;
+}
+
+.cartao {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-3);
+  width: 100%;
+  padding: var(--espaco-3);
+  border-color: var(--cor-fundo-destaque);
+  border-radius: 1.25rem;
+  color: var(--cor-texto);
+  text-align: left;
+}
+
+.numeroErrado,
+.numeroEmBranco {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--cor-perigo);
+  color: var(--cor-sobre-perigo);
+  font-weight: 800;
+}
+
+.numeroEmBranco {
+  background: var(--cor-desabilitado-fundo);
+  color: var(--cor-desabilitado-texto);
+}
+
+.textoDoCartao {
+  flex: 1;
+}
+
+.seta {
+  color: var(--cor-primaria);
+  font-size: 1.5rem;
+}
+
+.verTodas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  margin-bottom: var(--espaco-4);
+  border-radius: var(--raio-pilula);
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
+  font-weight: 800;
+  list-style: none;
+}
+
+.verTodas::-webkit-details-marker {
+  display: none;
+}
+
+.detalhe {
+  display: block;
+  font-size: var(--fonte-pequena);
+}
+
 .filtro {
   margin: 0 0 0.5rem;
   padding: 0.5rem 0.75rem;
@@ -84,12 +160,24 @@
   list-style: none;
 }
 
-.alternativa {
+.alternativa,
+.alternativaCerta,
+.alternativaErrada {
   min-height: var(--alvo-minimo);
   box-sizing: border-box;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--cor-borda-forte);
-  border-radius: 0.5rem;
+  padding: 0.625rem 1rem;
+  border: 2px solid var(--cor-borda-forte);
+  border-radius: 1.5rem;
+  background: var(--cor-fundo);
+}
+
+/* A cor só reforça: o texto ao lado já diz se a resposta está certa. */
+.alternativaCerta {
+  border: 3px solid var(--cor-sucesso);
+}
+
+.alternativaErrada {
+  border: 3px solid var(--cor-erro);
 }
 
 .letra,

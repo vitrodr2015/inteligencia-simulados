@@ -41,9 +41,11 @@ export function TelaDaProva({ id }: { id: string }) {
       <>
         <h1 tabIndex={-1}>{textos.tentativa.outraAba.titulo}</h1>
         <p role="status">{textos.tentativa.outraAba.aviso}</p>
-        <p>
-          <Link to="/">{textos.tentativa.voltar}</Link>
-        </p>
+        <div className="acoesEmBotoes">
+          <Link className="botaoLink" to="/">
+            {textos.tentativa.voltar}
+          </Link>
+        </div>
       </>
     );
   }
@@ -223,9 +225,11 @@ function ProvaDaTentativa({
   }, [dados, fila, prazoRef]);
 
   const voltar = (
-    <p>
-      <Link to="/">{textos.tentativa.voltar}</Link>
-    </p>
+    <div className="acoesEmBotoes">
+      <Link className="botaoLink" to="/">
+        {textos.tentativa.voltar}
+      </Link>
+    </div>
   );
 
   if (consulta.error instanceof ErroDaApi && consulta.error.codigo === 'TENTATIVA_NAO_ENCONTRADA') {
@@ -272,9 +276,11 @@ function ProvaDaTentativa({
       <>
         <h1 tabIndex={-1}>{textos.tentativa.titulo}</h1>
         <p role="status">{textos.tentativa.encerrada}</p>
-        <p>
-          <Link to={rotaDoResultado(id)}>{textos.resultado.verResultado}</Link>
-        </p>
+        <div className="acoesEmBotoes">
+          <Link className="botaoLink primario" to={rotaDoResultado(id)}>
+            {textos.resultado.verResultado}
+          </Link>
+        </div>
         {naoEnviadas.length > 0 && <p role="status">{textos.tentativa.naoEnviadas(naoEnviadas)}</p>}
         {voltar}
       </>
@@ -310,7 +316,9 @@ function ProvaDaTentativa({
 
   return (
     <>
-      <h1 tabIndex={-1}>{textos.tentativa.titulo}</h1>
+      <h1 tabIndex={-1} className={estilos.tituloDaProva}>
+        {textos.tentativa.titulo}
+      </h1>
       {/* Ao assumir a prova de outra aba: aviso curto (suprimido se a tentativa já terminou, que tem o seu aviso). */}
       {assumiu && dados.status === 'EM_ANDAMENTO' && (
         <p role="status">{textos.tentativa.outraAba.assumiu}</p>
@@ -334,7 +342,13 @@ function ProvaDaTentativa({
         focarTituloAoMontar={assumiu}
       />
       {/* No fim e na falha o link já está DENTRO do aviso (D264): um só, não dois. */}
-      {fim.estado().fase !== 'terminou' && fim.estado().fase !== 'falhou' && voltar}
+      {fim.estado().fase !== 'terminou' && fim.estado().fase !== 'falhou' && (
+        <p className={estilos.voltarNoTopo}>
+          <Link to="/" aria-label={textos.tentativa.sairDaProva}>
+            {textos.tentativa.voltarCurto}
+          </Link>
+        </p>
+      )}
     </>
   );
 }
