@@ -107,7 +107,7 @@ jobs:
 
       - name: Configurar Node (versão do .nvmrc)
         if: steps.mudou.outputs.mudou == 'true'
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: web/.nvmrc
           cache: npm
